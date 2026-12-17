@@ -123,6 +123,9 @@ tempo. O app não liga nem desliga módulos por pessoa: não há terceira dimens
 | Estoque | Cadastrar insumo e mínimo | pode | pode | · |
 | Estoque | Baixa manual · o banco recusa saldo negativo | pode | pode | · |
 | Estoque | Apagar movimento · só baixa manual | pode | · | · |
+| Estoque | Lançar entrada com nota | pode | pode | · |
+| Estoque | Ver a foto da nota · mostra preço | pode | · | · |
+| Estoque | Apagar entrada com nota · o banco recusa saldo negativo | pode | · | · |
 | Planejamento | Ver · EAP, Longo, Médio e Curto prazo, inclusive o PPC | pode | pode | · |
 | Planejamento | Criar atividade e restrição | pode | pode | · |
 | Planejamento | Editar datas, ordem e avanço; resolver restrição | pode | pode | · |
@@ -210,6 +213,7 @@ Decisão que só existe no chat não existe.
 
 | Data | Quem decidiu | O que mudou e por quê |
 |---|---|---|
+| 17/12/2026 | Israel Nogueira | Entrada com nota (estoque): o Gerente lança e manda a foto, mas não vê a foto da nota (mostra preço) nem apaga a entrada. Ações novas: `estoque.entrada_nota`, `estoque.ver_foto_nota`, `estoque.apagar_nota`. A saída pelo QR usa a `estoque.baixa_manual` e a impressão de etiquetas usa a `estoque.ver`, sem mudança. |
 | 16/11/2026 | Israel Nogueira | Pranchas vira **Gestão à Vista** (a aba muda de nome; as permissões continuam as mesmas, chaves `pranchas.*`). **Apagar planta leva as marcações junto** (exceção ao "nada sai em cascata", como a medição): a planta é o recipiente das marcações e o Engenheiro confirma vendo quantas vão. |
 | 03/11/2026 | Israel Nogueira | Painel de admin: o `admin_master` passa a poder apagar conta, só sem nenhum registro lançado, para cadastro feito errado (era "bloqueia, nunca apaga"). Quem lançou algo continua sendo bloqueado. Usuários sai de Perfil e vira o Painel de admin, no ícone do topo. |
 | 02/11/2026 | Israel Nogueira | Quadro criado. Mudanças sobre a proposta: o `admin_master` edita e apaga qualquer comentário e marca como lido (era "·" e "só os dele"). |

@@ -551,6 +551,29 @@
       "gerente": "·",
       "cliente": "·"
     },
+    "estoque.entrada_nota": {
+      "assunto": "Estoque",
+      "acao": "Lançar entrada com nota",
+      "admin_master": "pode",
+      "gerente": "pode",
+      "cliente": "·"
+    },
+    "estoque.ver_foto_nota": {
+      "assunto": "Estoque",
+      "acao": "Ver a foto da nota",
+      "condicao": "mostra preço",
+      "admin_master": "pode",
+      "gerente": "·",
+      "cliente": "·"
+    },
+    "estoque.apagar_nota": {
+      "assunto": "Estoque",
+      "acao": "Apagar entrada com nota",
+      "condicao": "o banco recusa saldo negativo",
+      "admin_master": "pode",
+      "gerente": "·",
+      "cliente": "·"
+    },
     "planejamento.ver": {
       "assunto": "Planejamento",
       "acao": "Ver",
