@@ -1,0 +1,35 @@
+// Etiqueta QR: o link que vai no QR, a leitura dele e para onde a leitura leva.
+import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta } from '../src/lib/etiquetas.js'
+
+let ok = 0
+let tot = 0
+function conferir(descricao, real, esperado) {
+  tot++
+  if (JSON.stringify(real) === JSON.stringify(esperado)) ok++
+  else console.log(`  ✗ ${descricao}\n     esperado: ${JSON.stringify(esperado)}\n     veio:     ${JSON.stringify(real)}`)
+}
+
+const U1 = '3f1c2a7e-8b4d-4e6a-9c1f-0a2b3c4d5e6f'
+const U2 = '7a9d1e3b-2c5f-4a8b-8d0e-1f2a3b4c5d6e'
+const U3 = 'c0ffee00-1234-4abc-9def-0123456789ab'
+
+conferir('link ida e volta', lerEtiqueta(linkDaEtiqueta('https://x.app', U1)), U1)
+conferir('uuid puro', lerEtiqueta(U1), U1)
+conferir('uuid puro em maiúsculas', lerEtiqueta(U1.toUpperCase()), U1)
+conferir('uuid com espaços em volta', lerEtiqueta(`  ${U1}\n`), U1)
+conferir('link de qualquer host com ?etiqueta=', lerEtiqueta(`http://localhost:5173/?etiqueta=${U1}`), U1)
+conferir('link com outros parâmetros', lerEtiqueta(`https://x.app/?a=1&etiqueta=${U1}#topo`), U1)
+conferir('link sem o parâmetro', lerEtiqueta(`https://x.app/?material=${U1}`), null)
+conferir('parâmetro que não é uuid', lerEtiqueta('https://x.app/?etiqueta=abc'), null)
+conferir('texto qualquer', lerEtiqueta('CIMENTO 50KG'), null)
+conferir('vazio', lerEtiqueta(''), null)
+conferir('nulo', lerEtiqueta(null), null)
+
+const base = { obraAtualId: 'o1', insumosDaObra: [{ id: U1 }] }
+conferir('desta obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: null }), { tipo: 'baixa' })
+conferir('de outra obra que vejo', destinoDaEtiqueta(U2, { ...base, obraDoInsumo: { id: 'o2', nome: 'Serra' } }), { tipo: 'outra_obra', obra: { id: 'o2', nome: 'Serra' } })
+conferir('que não vejo', destinoDaEtiqueta(U3, { ...base, obraDoInsumo: null }), { tipo: 'desconhecida' })
+conferir('insumo da obra atual vence o aviso de outra obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: { id: 'o1', nome: 'UBS' } }), { tipo: 'baixa' })
+
+console.log(`${ok}/${tot} — etiquetas`)
+process.exit(ok === tot ? 0 : 1)

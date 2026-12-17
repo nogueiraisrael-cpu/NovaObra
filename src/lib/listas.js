@@ -49,7 +49,7 @@ export const PRIORIDADES_PEDIDO = ['Normal', 'Crítico']
 export const STATUS_PEDIDO = ['Solicitar', 'Em cotação', 'Comprado', 'No almoxarifado', 'Entregue']
 // Estoque (movimentos_estoque).
 export const TIPOS_MOVIMENTO = ['Entrada', 'Saída']
-export const ORIGENS_MOVIMENTO = ['Pedido', 'Manual']
+export const ORIGENS_MOVIMENTO = ['Pedido', 'Manual', 'Nota']
 
 // Planejamento — Médio prazo: o tipo de cada restrição (impedimento) de uma atividade.
 export const TIPOS_RESTRICAO = ['Material', 'Mão de obra', 'Método', 'Equipamento', 'Projeto', 'Segurança', 'Logística']
