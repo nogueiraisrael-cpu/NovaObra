@@ -22,6 +22,7 @@ const TABELAS = [
   'medicao_itens', 'medicoes', 'membros', 'movimentos_estoque', 'obras', 'pedidos_material', 'profiles',
   'rdo_efetivo', 'rdo_equipamentos', 'rdo_frente_equipe', 'rdo_frentes', 'rdos', 'restricoes',
   'semana_atividades', 'subtarefas', 'plantas_visuais', 'planta_etapas', 'planta_marcacoes', 'planta_quantitativos',
+  'notas_entrada',
 ]
 const ID_QUE_NAO_EXISTE = '00000000-0000-0000-0000-000000000000'
 
@@ -59,10 +60,13 @@ for (const t of TABELAS) {
 // devolvem "nada" tanto com a porta fechada quanto com ela aberta e a pasta vazia. Quem prova ler e
 // apagar é o raio-x (as regras de storage.objects só valem para quem fez login).
 // Um "JPEG" de 4 bytes com o tipo certo: se for recusado, é por permissão, não pelo formato.
-const caminho = `${ID_QUE_NAO_EXISTE}/diario/teste-do-estranho-${Date.now()}.jpg`
-const up = await db.storage.from('fotos').upload(caminho, new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), { contentType: 'image/jpeg' })
-linha(!!up.error, 'storage: fotos', 'INSERIR', up.error ? `(${up.error.message})` : '(o arquivo subiu!)')
-if (!up.error) await db.storage.from('fotos').remove([caminho])
+// A pasta da nota fiscal (migration -32) tem regra de mandar própria: entra na conta também.
+for (const pasta of ['diario', 'nota-fiscal']) {
+  const caminho = `${ID_QUE_NAO_EXISTE}/${pasta}/teste-do-estranho-${Date.now()}.jpg`
+  const up = await db.storage.from('fotos').upload(caminho, new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), { contentType: 'image/jpeg' })
+  linha(!!up.error, `storage: fotos/${pasta}`, 'INSERIR', up.error ? `(${up.error.message})` : '(o arquivo subiu!)')
+  if (!up.error) await db.storage.from('fotos').remove([caminho])
+}
 
 // Funções do banco que o app chama
 for (const [fn, args] of [['efetivo_do_dia', { dia: '2026-11-01' }], ['nomes_da_equipe', {}]]) {

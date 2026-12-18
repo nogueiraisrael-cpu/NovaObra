@@ -235,6 +235,15 @@ begin
     (md5('mv-ubs-cimento-s')::uuid, md5('obra-ubs')::uuid, md5('ins-ubs-cimento')::uuid, 'Saída', 15, h + -6, 'Fundação — sapatas', 'Manual', null)
   on conflict do nothing;
 
+  -- Entrada com nota (migration 20261217-32): uma nota na UBS com uma linha; a Serra sem nenhuma (lista
+  -- vazia de propósito). Fornecedor fictício; o arquivo da foto não existe no Storage (exemplo só de dado).
+  insert into public.notas_entrada (id, obra_id, data, foto, fornecedor, numero, criado_por) values
+    (md5('nota-ubs-1')::uuid, md5('obra-ubs')::uuid, h + -3, md5('obra-ubs')::uuid || '/nota-fiscal/' || md5('nota-ubs-1')::uuid || '.jpg', 'Depósito Fictício Ltda.', '000123', eng_israel)
+  on conflict do nothing;
+  insert into public.movimentos_estoque (id, obra_id, insumo_id, tipo, quantidade, data, frente, origem, nota_id) values
+    (md5('mv-ubs-cimento-nota')::uuid, md5('obra-ubs')::uuid, md5('ins-ubs-cimento')::uuid, 'Entrada', 10, h + -3, null, 'Nota', md5('nota-ubs-1')::uuid)
+  on conflict do nothing;
+
   -- Planejamento: EAP (migration 20261102-09). A mãe vem antes das filhas.
   insert into public.atividades (id, obra_id, pai_id, ordem, titulo, data_inicio, data_fim, progresso, arquivada) values
     (md5('at-dem')::uuid, md5('obra-serra')::uuid, null, 0, 'Demolição', h + -40, h + -30, 0, false),

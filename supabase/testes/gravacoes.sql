@@ -124,6 +124,40 @@ begin
     insert into _r values ('Estoque: material não repete na obra', false);
   exception when unique_violation then insert into _r values ('Estoque: material não repete na obra', true); end;
 
+  -- Entrada com nota (migration -32)
+  declare nota uuid; ins_serra uuid; saldo numeric; begin
+    insert into public.notas_entrada (obra_id, data, foto, fornecedor, numero)
+      values (ubs, '2030-01-07', ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg', 'Depósito São João — Construção & Cia', 'NF nº 001.234') returning id into nota;
+    insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id)
+      values (ubs, ins, 'Entrada', 12.50, '2030-01-07', 'Nota', nota);
+    select ne.fornecedor = 'Depósito São João — Construção & Cia' and ne.numero = 'NF nº 001.234' and ne.data = '2030-01-07'
+       and ne.criado_por = adm and me.quantidade = 12.50 and me.tipo = 'Entrada' and me.origem = 'Nota' and me.criado_por = adm
+      into ok from public.notas_entrada ne join public.movimentos_estoque me on me.nota_id = ne.id where ne.id = nota;
+    insert into _r values ('Nota: fornecedor acentuado, nº, data, quantidade 12,50 e quem lançou voltam iguais', ok);
+    begin insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', '  ');
+      insert into _r values ('Nota: sem foto é recusada', false);
+    exception when check_violation then insert into _r values ('Nota: sem foto é recusada', true); end;
+    begin insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem) values (ubs, ins, 'Entrada', 1, '2030-01-07', 'Nota');
+      insert into _r values ('Nota: linha de nota sem a nota é recusada', false);
+    exception when check_violation then insert into _r values ('Nota: linha de nota sem a nota é recusada', true); end;
+    begin insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, frente, origem, nota_id) values (ubs, ins, 'Saída', 1, '2030-01-07', 'Teste', 'Nota', nota);
+      insert into _r values ('Nota: nota só dá Entrada (Saída recusada)', false);
+    exception when check_violation then insert into _r values ('Nota: nota só dá Entrada (Saída recusada)', true); end;
+    begin insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, frente, origem, nota_id) values (ubs, ins, 'Saída', 1, '2030-01-07', 'Teste', 'Manual', nota);
+      insert into _r values ('Nota: baixa manual não aponta nota', false);
+    exception when check_violation then insert into _r values ('Nota: baixa manual não aponta nota', true); end;
+    select id into ins_serra from public.insumos where obra_id = serra limit 1;
+    begin insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id) values (serra, ins_serra, 'Entrada', 1, '2030-01-07', 'Nota', nota);
+      insert into _r values ('Nota: linha da Serra não entra em nota da UBS', false);
+    exception when foreign_key_violation then insert into _r values ('Nota: linha da Serra não entra em nota da UBS', true); end;
+    -- Gasta todo o saldo do insumo: apagar a nota tiraria a entrada e o saldo ficaria negativo.
+    select coalesce(sum(case tipo when 'Entrada' then quantidade else -quantidade end), 0) into saldo from public.movimentos_estoque where insumo_id = ins;
+    insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, frente, origem) values (ubs, ins, 'Saída', saldo, '2030-01-08', 'Teste', 'Manual');
+    begin delete from public.notas_entrada where id = nota;
+      insert into _r values ('Nota: apagar nota que deixaria o saldo negativo é recusado', false);
+    exception when others then insert into _r values ('Nota: apagar nota que deixaria o saldo negativo é recusado', sqlerrm ~ 'saldo_negativo'); end;
+  end;
+
   -- Planejamento
   insert into public.atividades (obra_id, ordem, titulo, data_inicio, data_fim) values (ubs, 999, acentos, '2030-01-07', '2030-01-11') returning id into ativ;
   select titulo = acentos and data_fim = '2030-01-11' into ok from public.atividades where id = ativ;

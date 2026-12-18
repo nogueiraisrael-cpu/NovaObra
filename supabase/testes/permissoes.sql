@@ -13,6 +13,8 @@ declare
   pedido_ubs uuid; pedido_novo uuid; dia date; efetivo_do_dia_todo int;
   pl_ubs uuid := gen_random_uuid(); pl_serra uuid := gen_random_uuid(); mk_ubs uuid := gen_random_uuid(); mk_serra uuid := gen_random_uuid();
   mk_ger uuid; bate boolean; q_ger uuid;
+  ins_ubs uuid; ins_serra uuid; nota_adm uuid := gen_random_uuid(); nota_vazia_adm uuid := gen_random_uuid();
+  nota_serra uuid := gen_random_uuid(); nota_ger uuid; nota_vazia_ger uuid; arq_nota text;
 begin
   select id into adm from public.profiles where role = 'admin_master' and status = 'ativo' order by created_at limit 1;
   select id into ubs from public.obras where codigo = 'UBS-NE';
@@ -40,6 +42,22 @@ begin
   insert into public.planta_quantitativos (obra_id, planta_id, rotulo, etapa, quantidade) values
     (ubs, pl_ubs, 'S1', 'Escavado T', 0.72), (serra, pl_serra, 'S1', 'Escavado T', 0.72);
 
+  -- Entrada com nota (migration -32): na UBS uma nota com linha e uma vazia; na Serra uma com linha
+  -- (todas lançadas pelo Engenheiro).
+  select id into ins_ubs from public.insumos where obra_id = ubs limit 1;
+  select id into ins_serra from public.insumos where obra_id = serra limit 1;
+  if ins_ubs is null or ins_serra is null then raise exception 'faltam insumos de exemplo nas duas obras'; end if;
+  insert into public.notas_entrada (id, obra_id, data, foto, fornecedor, criado_por) values
+    (nota_adm, ubs, '2030-01-07', ubs || '/nota-fiscal/' || nota_adm || '.jpg', 'Fornecedor T', adm),
+    (nota_vazia_adm, ubs, '2030-01-07', ubs || '/nota-fiscal/' || nota_vazia_adm || '.jpg', 'Fornecedor T', adm),
+    (nota_serra, serra, '2030-01-07', serra || '/nota-fiscal/' || nota_serra || '.jpg', 'Fornecedor T', adm);
+  insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id) values
+    (ubs, ins_ubs, 'Entrada', 1, '2030-01-07', 'Nota', nota_adm),
+    (serra, ins_serra, 'Entrada', 1, '2030-01-07', 'Nota', nota_serra);
+  -- Apagar direto em storage.objects o próprio Supabase recusa (storage.protect_delete); liberado só
+  -- dentro deste teste, para que quem decida seja a regra "fotos_apagar".
+  perform set_config('storage.allow_delete_query', 'true', true);
+
   -- Um dia com efetivo lançado: o teste não depende de ter diário hoje.
   select max(data) into dia from public.rdo_efetivo where obra_id = serra;
   select count(*) into efetivo_do_dia_todo from public.rdo_efetivo where data = dia;
@@ -62,6 +80,8 @@ begin
   select count(*) into n from public.rdos; insert into _r values ('pendente não vê diário', n = 0);
   select count(*) into n from public.funcionarios; insert into _r values ('pendente não vê funcionário', n = 0);
   select count(*) into n from public.plantas_visuais; insert into _r values ('pendente não vê planta', n = 0);
+  select count(*) into n from public.notas_entrada; insert into _r values ('pendente não vê nota de entrada', n = 0);
+  insert into _r values ('pendente não manda foto de nota', not privado.pode_mandar_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
   begin insert into public.materiais (nome, unidade, categoria) values ('X teste', 'un', 'Material grosso'); insert into _r values ('pendente não grava', false);
   exception when insufficient_privilege then insert into _r values ('pendente não grava', true); end;
   reset role;
@@ -71,6 +91,8 @@ begin
   set local role authenticated;
   select count(*) into n from public.rdos; insert into _r values ('bloqueado não vê diário', n = 0);
   select count(*) into n from public.pedidos_material; insert into _r values ('bloqueado não vê pedido', n = 0);
+  select count(*) into n from public.notas_entrada; insert into _r values ('bloqueado não vê nota de entrada', n = 0);
+  insert into _r values ('bloqueado não manda foto de nota', not privado.pode_mandar_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
   reset role;
 
   -- ── Cliente (liberado na Serra) ──
@@ -84,6 +106,12 @@ begin
   select count(*) into n from public.plantas_visuais; insert into _r values ('cliente ainda não vê planta (v1.1)', n = 0);
   select count(*) into n from public.planta_quantitativos; insert into _r values ('cliente ainda não vê quadro de peças (v1.1)', n = 0);
   select count(*) into n from public.planta_marcacoes; insert into _r values ('cliente ainda não vê marcação (v1.1)', n = 0);
+  select count(*) into n from public.notas_entrada; insert into _r values ('cliente não vê nota de entrada', n = 0);
+  begin
+    insert into public.notas_entrada (obra_id, data, foto) values (serra, '2030-01-07', serra || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+    insert into _r values ('cliente não lança nota nem na obra dele', false);
+  exception when insufficient_privilege then insert into _r values ('cliente não lança nota nem na obra dele', true); end;
+  insert into _r values ('cliente não manda foto de nota', not privado.pode_mandar_foto(serra || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
   reset role;
 
   -- ── Gerente (liberado só na UBS) ──
@@ -150,6 +178,58 @@ begin
   insert into _r values ('gerente abre foto do diário da UBS', privado.pode_foto(ubs || '/diario/' || gen_random_uuid() || '.jpg'));
   insert into _r values ('gerente não abre nota fiscal', not privado.pode_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
   insert into _r values ('gerente não abre foto da Serra', not privado.pode_foto(serra || '/diario/' || gen_random_uuid() || '.jpg'));
+
+  -- Entrada com nota (migration -32): o Gerente lança; não edita nem apaga (só desfaz a vazia que ele lançou)
+  select count(*) into n from public.notas_entrada where id in (nota_adm, nota_vazia_adm); insert into _r values ('gerente vê as notas de entrada da UBS', n = 2);
+  select count(*) into n from public.notas_entrada where obra_id = serra; insert into _r values ('gerente não vê nota de entrada da Serra', n = 0);
+  insert into public.notas_entrada (obra_id, data, foto, criado_por) values (ubs, '2030-01-07', ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg', adm)
+    returning id into nota_ger;
+  insert into _r select 'gerente lança nota na UBS, e o banco grava ele como quem lançou', criado_por = ger from public.notas_entrada where id = nota_ger;
+  insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id) values (ubs, ins_ubs, 'Entrada', 2, '2030-01-07', 'Nota', nota_ger);
+  get diagnostics n = row_count; insert into _r values ('gerente lança a linha da nota (Entrada · Nota) na UBS', n = 1);
+  begin
+    insert into public.notas_entrada (obra_id, data, foto) values (serra, '2030-01-07', serra || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+    insert into _r values ('gerente não lança nota na Serra', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não lança nota na Serra', true); end;
+  begin
+    insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id) values (serra, ins_serra, 'Entrada', 1, '2030-01-07', 'Nota', nota_serra);
+    insert into _r values ('gerente não lança linha em nota da Serra', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não lança linha em nota da Serra', true); end;
+  update public.notas_entrada set fornecedor = 'Mudado T' where id = nota_ger; get diagnostics n = row_count;
+  insert into _r values ('gerente não edita nota (nem a dele)', n = 0);
+  delete from public.notas_entrada where id = nota_ger; get diagnostics n = row_count;
+  insert into _r values ('gerente não apaga nota com linha (nem a dele)', n = 0);
+  delete from public.notas_entrada where id = nota_vazia_adm; get diagnostics n = row_count;
+  insert into _r values ('gerente não apaga nota vazia de outro', n = 0);
+  insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg')
+    returning id into nota_vazia_ger;
+  delete from public.notas_entrada where id = nota_vazia_ger; get diagnostics n = row_count;
+  insert into _r values ('gerente desfaz a nota vazia que ele lançou (linhas falharam)', n = 1);
+  delete from public.movimentos_estoque where nota_id in (nota_ger, nota_adm); get diagnostics n = row_count;
+  insert into _r values ('gerente não apaga linha de nota', n = 0);
+  begin
+    update public.movimentos_estoque set origem = 'Pedido', nota_id = null where nota_id in (nota_ger, nota_adm);
+    get diagnostics n = row_count;
+    insert into _r values ('gerente não transforma linha de nota em de pedido', n = 0);
+  exception when others then insert into _r values ('gerente não transforma linha de nota em de pedido', true); end;
+  -- A foto da nota no Storage: o Gerente MANDA, mas não abre nem apaga (a nota mostra preço).
+  arq_nota := ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg';
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', arq_nota);
+    insert into _r values ('gerente manda a foto da nota da UBS', true);
+  exception when others then insert into _r values ('gerente manda a foto da nota da UBS (' || sqlerrm || ')', false); end;
+  select count(*) into n from storage.objects where name = arq_nota; insert into _r values ('gerente não lê a foto da nota que mandou', n = 0);
+  delete from storage.objects where name = arq_nota; get diagnostics n = row_count;
+  insert into _r values ('gerente não apaga a foto da nota', n = 0);
+  insert into _r values ('gerente não abre a foto da nota (nem pelo endereço assinado)', not privado.pode_foto(arq_nota));
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', serra || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+    insert into _r values ('gerente não manda foto de nota na Serra', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não manda foto de nota na Serra', true); end;
+  insert into _r values ('gerente não manda nota com nome livre', not privado.pode_mandar_foto(ubs || '/nota-fiscal/x.jpg'));
+  insert into _r values ('gerente não manda nota em PNG', not privado.pode_mandar_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.png'));
+  insert into _r values ('gerente não manda em pasta que não existe', not privado.pode_mandar_foto(ubs || '/outra/' || gen_random_uuid() || '.jpg'));
+  insert into _r values ('gerente continua mandando foto do diário', privado.pode_mandar_foto(ubs || '/diario/' || gen_random_uuid() || '.jpg'));
 
   -- Gestão à Vista
   select count(*) into n from public.plantas_visuais where obra_id = serra; insert into _r values ('gerente não vê planta da Serra', n = 0);
@@ -235,6 +315,15 @@ begin
     insert into _r values ('nem o engenheiro muda situação pelo navegador', false);
   exception when insufficient_privilege then insert into _r values ('nem o engenheiro muda situação pelo navegador', true); end;
   insert into _r values ('engenheiro abre nota fiscal', privado.pode_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
+  select count(*) into n from storage.objects where name = arq_nota; insert into _r values ('engenheiro lê a foto da nota que o gerente mandou', n = 1);
+  delete from storage.objects where name = arq_nota; get diagnostics n = row_count;
+  insert into _r values ('engenheiro apaga a foto da nota', n = 1);
+  select count(*) into n from public.notas_entrada where id in (nota_adm, nota_serra, nota_ger); insert into _r values ('engenheiro vê as notas das duas obras', n = 3);
+  update public.notas_entrada set fornecedor = 'Mudado T' where id = nota_ger; get diagnostics n = row_count;
+  insert into _r values ('engenheiro edita nota', n = 1);
+  delete from public.notas_entrada where id = nota_ger; get diagnostics n = row_count;
+  insert into _r values ('engenheiro apaga nota com linha', n = 1);
+  select count(*) into n from public.movimentos_estoque where nota_id = nota_ger; insert into _r values ('as linhas da nota apagada vão junto', n = 0);
   select count(*) into n from public.plantas_visuais where id in (pl_ubs, pl_serra); insert into _r values ('engenheiro vê as plantas das duas obras', n = 2);
   delete from public.plantas_visuais where id = pl_ubs; get diagnostics n = row_count;
   insert into _r values ('engenheiro apaga planta', n = 1);

@@ -12,10 +12,10 @@ Detalhe técnico de cada coluna: `PRD-BACKEND.md` e as migrations em `supabase/m
 As regras seguem `docs/permissoes/QUEM-PODE-O-QUE.md`. Quem não fez login não lê nada. Conta pendente ou
 bloqueada não lê nada. O **Engenheiro** (admin_master) vê e faz tudo, em todas as obras. O **Gerente** lê e
 grava só nas obras liberadas para ele em `membros`; não vê Medições; não apaga diário, frente, obra,
-funcionário, equipamento, material do catálogo nem baixa manual de estoque; apaga pedido só em "Solicitar".
+funcionário, equipamento, material do catálogo nem baixa manual de estoque, nota de entrada (só a vazia que ele lançou) nem linha de nota; apaga pedido só em "Solicitar".
 Funcionários e equipamentos ele vê todos (só nome e função), porque o efetivo do dia mostra quem veio de outra
 obra, mas só muda os das obras dele e os sem obra. Nem o Engenheiro apaga diário fechado ou com fotos. O **Cliente** (v1.1) só vê as obras dele, nenhum lançamento ainda. O teste
-`supabase/testes/permissoes.sql` confere 53 casos (último resultado: 53 de 53, em 09/11/2026). A trava "presente em duas obras" do
+`supabase/testes/permissoes.sql` confere 116 casos (último resultado: 116 de 116, em 18/12/2026). A trava "presente em duas obras" do
 gerente lê as outras obras pela função `efetivo_do_dia` (só quem está em qual obra no dia).
 
 ## O que ainda falta
@@ -27,7 +27,7 @@ gerente lê as outras obras pela função `efetivo_do_dia` (só quem está em qu
    fotos de exemplo antigas continuam dentro do registro (`data:`) e aparecem iguais.
 4. **Histórico de mudanças** (quem mudou o quê) ainda não existe.
 
-## As tabelas (26)
+## As tabelas (27)
 
 Em **todas** as tabelas existem `criado_por` (quem criou, ligado a `profiles`) e `updated_at` (a última
 alteração). O próprio banco preenche as duas (gatilho `privado.carimbar`): o app nunca grava essas colunas, e
@@ -53,7 +53,8 @@ Nas quatro tabelas de Materiais (`materiais`, `pedidos_material`, `insumos`, `mo
 | `materiais` | O catálogo de materiais (nome, unidade, categoria), igual para todas as obras | um material |
 | `pedidos_material` | Cada pedido de material de uma obra: quantidade, frente, prioridade, em que coluna está (Solicitar → Entregue), fornecedor, previsão, checklist de recebimento, foto da NF e o histórico de colunas com data | um lote pedido |
 | `insumos` | Cada material que a obra controla no estoque, com o saldo mínimo (0 = sem mínimo) | um material numa obra |
-| `movimentos_estoque` | Cada entrada ou saída do estoque: do pedido recebido/entregue ou da baixa manual. **O saldo não é guardado: é a soma destas linhas** | uma entrada ou saída |
+| `movimentos_estoque` | Cada entrada ou saída do estoque: do pedido recebido/entregue, da baixa manual ou de uma linha de nota de entrada (origem `Nota`, com `nota_id`). **O saldo não é guardado: é a soma destas linhas** | uma entrada ou saída |
+| `notas_entrada` | A entrada avulsa com nota (desde 17/12/2026): obra, data, o caminho da foto da nota no Storage (`<obra>/nota-fiscal/<id>.jpg`), fornecedor e nº (opcionais). **Sem campo de valor: o preço fica só na foto, que só o Engenheiro abre.** As linhas são Entradas em `movimentos_estoque`; apagar a nota leva as linhas | uma nota fiscal ou cupom |
 | `atividades` | O Planejamento: cada atividade da EAP de uma obra, com a atividade-mãe (`pai_id`), a posição entre as irmãs (`ordem`), início, fim, avanço real (`progresso`, 0 a 100, só nas atividades sem subatividade) e se está arquivada. **O código (1, 1.2, 1.2.1), o avanço dos grupos e o previsto não são guardados: saem da posição, das filhas e das datas.** Não se apaga, se arquiva. Tem `updated_at` automático | uma atividade |
 | `restricoes` | O Médio prazo: cada restrição (impedimento) de uma atividade: descrição, tipo (Material, Mão de obra, Método, Equipamento, Projeto, Segurança, Logística), prazo para resolver, responsável e se já foi resolvida (e quando). **A coluna da semana no quadro é a do prazo**: mover de semana é mudar o prazo. Tem `updated_at` automático | uma restrição |
 | `semana_atividades` | O Curto prazo: como cada atividade ficou numa semana (a semana é a segunda-feira): A fazer, Em andamento ou Concluído, e se foi "não realizada" com a causa raiz. Sem linha = A fazer. **O PPC não é guardado: sai destas linhas.** Concluir põe o avanço da atividade em 100% e guarda o de antes (`progresso_antes`) para devolver se voltar | uma atividade numa semana |
@@ -80,8 +81,13 @@ Mesmo que a tela erre, o banco recusa:
 - **Pedido coerente:** quantidade maior que zero; frente preenchida; de Comprado em diante exige fornecedor e
   previsão; do almoxarifado em diante exige o checklist respondido e a quantidade que chegou.
 - **Estoque coerente:** cada obra tem um insumo por material; a movimentação é da mesma obra do insumo;
-  um pedido gera no máximo uma entrada e uma saída. **O saldo nunca fica negativo:** o banco soma as
-  movimentações a cada gravação e recusa a que deixaria o insumo abaixo de zero, mesmo com dois aparelhos.
+  um pedido gera no máximo uma entrada e uma saída; linha de origem `Nota` sempre aponta a nota (e só ela aponta),
+  é sempre Entrada e é da mesma obra da nota. **O saldo nunca fica negativo:** o banco soma as
+  movimentações a cada gravação e recusa a que deixaria o insumo abaixo de zero, mesmo com dois aparelhos (vale
+  também ao apagar uma nota: as linhas dela saem junto e a trava confere cada uma).
+- **Nota de entrada:** o Gerente lança nota e linhas nas obras dele e manda a foto, mas não abre nem apaga a foto,
+  não edita a nota, não apaga nem muda linha de nota. Apagar nota é do Engenheiro; a única exceção é o "desfazer":
+  quem lançou apaga a própria nota enquanto ela não tem nenhuma linha.
 - **Toda linha de lançamento tem obra.** Funcionário e equipamento podem ficar sem obra.
 - **Coerência:** frente parada exige motivo; frente concluída exige data; deslocado exige a obra de
   destino; terceirizado exige o empreiteiro; equipamento "na obra" exige a obra (e fora dela, não tem).
@@ -137,3 +143,4 @@ nenhuma do contrato (lista vazia de propósito) e tem 3 de empreiteiro.
 | `20261116-29-gestao-a-vista-carimbo.sql` | As três tabelas passam ao padrão das outras: `created_by` vira `criado_por` (ligado a `profiles`, preenchido pelo banco), ganham `updated_at` e o carimbo `privado.carimbar`. Testado: permissões 74 de 74, gravações 12 de 12, estranho 105 de 105, intruso sem porta aberta |
 | `20261119-30-gestao-a-vista-quantitativo.sql` | Quadro de peças (`planta_quantitativos`), `planta_etapas.item_medicao` e `plantas_visuais.conta_no_andamento`. Testado em 19/11/2026: permissões 13 de 13 na parte nova, gravações 6 de 6, estranho 109 de 109, intruso sem porta aberta |
 | `20261119-31-gestao-a-vista-tipos-de-peca.sql` | Sapata por tipo: `plantas_visuais.tipos_de_peca` (os tipos de sapata da planta) e `planta_etapas.calcular_como` (Escavação, Lastro, Forma, Armação ou Concreto; um por obra). Testado em 19/11/2026: gravações 6 de 6 |
+| `20261217-32-entrada-com-nota.sql` | Entrada avulsa com foto da nota: `notas_entrada` (regras por obra: a equipe lê e lança; editar e apagar, o Engenheiro, salvo a nota vazia de quem lançou), `movimentos_estoque.nota_id` e a origem `Nota` (só Entrada, sempre com a nota, mesma obra; apagar a nota leva as linhas). No Storage, a nova `privado.pode_mandar_foto` deixa a equipe mandar em `<obra>/nota-fiscal/`; abrir e apagar continuam só do Engenheiro. Testado em 18/12/2026: permissões 116 de 116, gravações 74 de 74, intruso 474 fechadas e 0 abertas (17 permitidas pelo quadro), estranho 114 de 114 |

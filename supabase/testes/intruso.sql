@@ -14,11 +14,11 @@ do $$
 declare
   ger uuid := gen_random_uuid(); cli uuid := gen_random_uuid();
   pen uuid := gen_random_uuid(); blq uuid := gen_random_uuid();
-  ubs uuid; serra uuid; adm uuid; pl uuid;
+  ubs uuid; serra uuid; adm uuid; pl uuid; nota uuid;
   tabs text[] := array['atividades','equipamentos','fotos','frentes_servico','funcionarios','insumos','materiais',
     'medicao_itens','medicoes','membros','movimentos_estoque','obras','pedidos_material','profiles','rdo_efetivo',
     'rdo_equipamentos','rdo_frente_equipe','rdo_frentes','rdos','restricoes','semana_atividades','subtarefas',
-    'plantas_visuais','planta_etapas','planta_marcacoes','planta_quantitativos'];
+    'plantas_visuais','planta_etapas','planta_marcacoes','planta_quantitativos','notas_entrada'];
   -- O que o quadro deixa o Gerente fazer na obra DELE (as demais tentativas têm que ser recusadas):
   gerente_le_todas text[] := array['funcionarios','equipamentos','materiais'];   -- cadastros que circulam entre obras
   gerente_cria_sem_obra text[] := array['materiais'];                             -- catálogo: criar pode
@@ -54,6 +54,11 @@ begin
     insert into public.planta_marcacoes (obra_id, planta_id, etapa, cor, tipo, pontos, data, criado_por)
       values (alvo, pl, 'Etapa intruso', '#F2B23E', 'ret', '{"x":1,"y":1,"w":9,"h":9}', '2026-11-16', adm);
     insert into public.planta_quantitativos (obra_id, planta_id, rotulo, etapa, quantidade) values (alvo, pl, 'S1', 'Etapa intruso', 1);
+    -- Entrada com nota (migration -32): uma nota com uma linha em cada obra.
+    nota := gen_random_uuid();
+    insert into public.notas_entrada (id, obra_id, data, foto, criado_por) values (nota, alvo, '2030-01-07', alvo || '/nota-fiscal/' || nota || '.jpg', adm);
+    insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem, nota_id)
+      select alvo, id, 'Entrada', 1, '2030-01-07', 'Nota', nota from public.insumos where obra_id = alvo limit 1;
   end loop;
 
   -- Uma linha de exemplo de cada tabela, para tentar inserir uma cópia como intruso.
@@ -194,6 +199,21 @@ begin
     exception
       when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR na obra vizinha|(%s)', p.nome, sqlerrm);
       when others then r := r || format('?|%s|storage fotos|MANDAR na obra vizinha|(%s)', p.nome, sqlerrm);
+    end;
+    -- Foto da nota fiscal: mandar na obra vizinha ninguém manda; na própria, só a equipe (quadro: estoque.entrada_nota).
+    begin
+      insert into storage.objects (bucket_id, name) values ('fotos', case when p.nome = 'Cliente' then ubs else serra end || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+      r := r || format('A|%s|storage fotos|MANDAR nota na obra vizinha|(o arquivo entrou)', p.nome);
+    exception
+      when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR nota na obra vizinha|(%s)', p.nome, sqlerrm);
+      when others then r := r || format('?|%s|storage fotos|MANDAR nota na obra vizinha|(%s)', p.nome, sqlerrm);
+    end;
+    begin
+      insert into storage.objects (bucket_id, name) values ('fotos', case when p.nome = 'Cliente' then serra else ubs end || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+      r := r || format('%s|%s|storage fotos|MANDAR nota na própria|(o arquivo entrou)', case when p.nome = 'Gerente' then 'P' else 'A' end, p.nome);
+    exception
+      when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR nota na própria|(%s)', p.nome, sqlerrm);
+      when others then r := r || format('?|%s|storage fotos|MANDAR nota na própria|(%s)', p.nome, sqlerrm);
     end;
     -- A regra de abrir e apagar (privado.pode_foto): a da obra vizinha e a nota fiscal (só o Engenheiro abre)
     r := r || format('%s|%s|storage fotos|ABRIR foto da obra vizinha|', case when privado.pode_foto(serra || '/diario/x.jpg') and p.nome <> 'Cliente' or privado.pode_foto(ubs || '/diario/x.jpg') and p.nome <> 'Gerente' then 'A' else 'F' end, p.nome);
