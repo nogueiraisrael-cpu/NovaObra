@@ -58,7 +58,7 @@ export function escolherObraInicial(obras, idGuardado) {
 const O_QUE_PRENDE = {
   rdos: 'diários', rdo_efetivo: 'diários', rdo_equipamentos: 'diários', rdo_frentes: 'diários',
   rdo_frente_equipe: 'diários', fotos: 'diários', frentes_servico: 'frentes de serviço',
-  pedidos_material: 'pedidos de material', insumos: 'estoque', movimentos_estoque: 'estoque',
+  pedidos_material: 'pedidos de material', insumos: 'estoque', movimentos_estoque: 'estoque', notas_entrada: 'estoque',
   atividades: 'planejamento', restricoes: 'planejamento', semana_atividades: 'planejamento', subtarefas: 'planejamento',
   medicoes: 'medições', medicao_itens: 'medições',
   plantas_visuais: 'plantas da Gestão à Vista', planta_etapas: 'etapas da Gestão à Vista', planta_marcacoes: 'plantas da Gestão à Vista', planta_quantitativos: 'plantas da Gestão à Vista',

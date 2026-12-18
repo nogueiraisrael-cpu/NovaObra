@@ -96,6 +96,11 @@ const insumo = estoque.find((l) => l.saldo > 0)
 const baixa = await d.registrarBaixa({ insumo_id: insumo.id, quantidade: '1', frente: 'Conferência', data: hojeISO() })
 await d.obterHistoricoInsumo(insumo.id)
 await d.desfazerBaixa(baixa.data.id)
+const notaConf = await d.lancarNota({ foto: 'obra-serra/nota-fiscal/00000000-0000-4000-8000-0000000000aa.pdf', data: hojeISO(), fornecedor: 'Conferência', numero: '1', linhas: [{ material_id: insumo.material_id, quantidade: '2' }] })
+await d.obterHistoricoInsumo(insumo.id)
+await d.localizarEtiqueta(insumo.id)
+await d.subirNota(new File(['%PDF-1.4'], 'nota.pdf', { type: 'application/pdf' }))
+await d.apagarNota(notaConf.data.id)
 await d.salvarMinimo(insumo.id, '3')
 // Só pedido em Solicitar se apaga: o de cima já foi entregue.
 // Material escrito à mão: grava no catálogo (nome, unidade, categoria, ativo).

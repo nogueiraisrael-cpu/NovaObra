@@ -3,7 +3,8 @@
 // assinado na hora, vale 1 hora, e nunca é gravado.
 
 export const PASTA_DE_FOTOS = 'fotos'
-export const MODULOS_DE_FOTO = ['diario', 'nota-fiscal']
+export const MODULO_NOTA = 'nota-fiscal'
+export const MODULOS_DE_FOTO = ['diario', MODULO_NOTA]
 export const VALIDADE_DO_ENDERECO = 3600 // segundos
 // Foto de celular tem uns 4 MB: encolhida, fica perto de 200 KB (plano grátis do Supabase).
 export const LADO_MAIOR = 1200
@@ -12,10 +13,13 @@ export const QUALIDADE = 0.8
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // <obra_id>/<modulo>/<id>.jpg — o banco confere obra e módulo por este caminho.
-export function caminhoDaFoto(obraId, modulo, id) {
+// A nota fiscal também aceita PDF (<id>.pdf, 18/12/2026): é o único módulo com outra extensão.
+export function caminhoDaFoto(obraId, modulo, id, extensao = 'jpg') {
   if (!UUID.test(obraId ?? '')) throw new Error('Foto sem obra válida.')
   if (!MODULOS_DE_FOTO.includes(modulo)) throw new Error(`Módulo de foto desconhecido: ${modulo}`)
-  return `${obraId}/${modulo}/${id}.jpg`
+  const aceitas = modulo === MODULO_NOTA ? ['jpg', 'pdf'] : ['jpg']
+  if (!aceitas.includes(extensao)) throw new Error(`Formato de foto desconhecido: ${extensao}`)
+  return `${obraId}/${modulo}/${id}.${extensao}`
 }
 
 // A planta da Gestão à Vista mora na mesma pasta, em <obra_id>/plantas/<id>.png|.jpg. Ela NÃO passa
@@ -36,7 +40,8 @@ export const estaNoStorage = (caminho) => Boolean(caminho) && !/^(data:|blob:|ht
 export function caminhoEhDe(caminho, obraId, modulo) {
   if (!estaNoStorage(caminho)) return false
   const partes = caminho.split('/')
-  const arquivo = modulo === MODULO_PLANTAS ? /^[0-9a-f-]{36}\.(jpg|png)$/ : /^[0-9a-f-]{36}\.jpg$/
+  const extensoes = modulo === MODULO_PLANTAS ? 'jpg|png' : modulo === MODULO_NOTA ? 'jpg|pdf' : 'jpg'
+  const arquivo = new RegExp(`^[0-9a-f-]{36}\\.(${extensoes})$`)
   return partes.length === 3 && partes[0] === obraId && partes[1] === modulo && arquivo.test(partes[2])
 }
 

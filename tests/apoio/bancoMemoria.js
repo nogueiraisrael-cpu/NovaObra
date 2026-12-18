@@ -68,6 +68,20 @@ export function criarBancoMemoria(hoje) {
   const anotar = (tabela, objeto) => Object.keys(objeto).forEach((c) => colunas.add(`${tabela}.${c}`))
   const copia = (x) => structuredClone(x)
 
+  // Apagar a nota leva as linhas dela (on delete cascade, migration -32). O gatilho do saldo recusa
+  // se algum insumo ficasse negativo: o mesmo erro "saldo_negativo" do banco real, sem apagar nada.
+  function cascataDaNota(notas) {
+    const ids = new Set(notas.map((n) => n.id))
+    const saem = db.movimentos_estoque.filter((m) => ids.has(m.nota_id))
+    for (const insumoId of new Set(saem.map((m) => m.insumo_id))) {
+      const saldo = db.movimentos_estoque
+        .filter((m) => m.insumo_id === insumoId && !ids.has(m.nota_id))
+        .reduce((total, m) => total + (m.tipo === 'Entrada' ? 1 : -1) * Number(m.quantidade), 0)
+      if (saldo < -0.0001) throw Object.assign(new Error('saldo_negativo: o estoque do insumo ficaria negativo'), { doBanco: true, code: 'P0001' })
+    }
+    db.movimentos_estoque = db.movimentos_estoque.filter((m) => !ids.has(m.nota_id))
+  }
+
   return {
     perfis: db.profiles,
     colunasUsadas: () => [...colunas].sort(),
@@ -100,6 +114,7 @@ export function criarBancoMemoria(hoje) {
     async apagar(tabela, filtros) {
       anotar(tabela, filtros)
       const apagadas = db[tabela].filter((l) => casa(l, filtros))
+      if (tabela === 'notas_entrada') cascataDaNota(apagadas)
       db[tabela] = db[tabela].filter((l) => !casa(l, filtros))
       return copia(apagadas)
     },

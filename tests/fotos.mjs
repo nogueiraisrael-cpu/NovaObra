@@ -36,6 +36,16 @@ conferir('apaga a planta PNG da mesma obra', caminhoEhDe(`${obra}/plantas/${plan
 conferir('não apaga planta de outra obra', caminhoEhDe(`${outra}/plantas/${planta}.png`, obra, 'plantas'), false)
 conferir('foto do diário continua só .jpg', caminhoEhDe(`${obra}/diario/${planta}.png`, obra, 'diario'), false)
 
+// Nota fiscal: foto (.jpg) ou PDF (.pdf), sempre em <obra>/nota-fiscal/.
+conferir('caminho do PDF da nota', caminhoDaFoto(obra, 'nota-fiscal', planta, 'pdf'), `${obra}/nota-fiscal/${planta}.pdf`)
+conferir('extensão inventada é recusada', estoura(() => caminhoDaFoto(obra, 'nota-fiscal', planta, 'gif')), true)
+conferir('PDF só na nota fiscal', estoura(() => caminhoDaFoto(obra, 'diario', planta, 'pdf')), true)
+conferir('apaga o PDF da nota da mesma obra', caminhoEhDe(`${obra}/nota-fiscal/${planta}.pdf`, obra, 'nota-fiscal'), true)
+conferir('apaga a foto da nota da mesma obra', caminhoEhDe(`${obra}/nota-fiscal/${planta}.jpg`, obra, 'nota-fiscal'), true)
+conferir('não apaga PDF da nota de outra obra', caminhoEhDe(`${outra}/nota-fiscal/${planta}.pdf`, obra, 'nota-fiscal'), false)
+conferir('não apaga PDF na pasta do diário', caminhoEhDe(`${obra}/diario/${planta}.pdf`, obra, 'diario'), false)
+conferir('PDF da nota está no Storage', estaNoStorage(`${obra}/nota-fiscal/${planta}.pdf`), true)
+
 conferir('sem internet', mensagemDoEnvio({ message: 'Failed to fetch' }), 'A foto não subiu: sem internet. O resto você pode salvar; tire a foto de novo depois.')
 conferir('sem permissão', mensagemDoEnvio({ statusCode: '403', message: 'new row violates row-level security policy' }), 'A foto não subiu: você não tem permissão para mandar foto aqui.')
 conferir('grande demais', mensagemDoEnvio({ statusCode: '413', message: 'Payload too large' }), 'A foto não subiu: ficou grande demais. Tente outra.')

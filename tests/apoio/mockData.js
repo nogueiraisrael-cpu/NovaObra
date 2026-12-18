@@ -282,6 +282,12 @@ export function criarMock(hoje = hojeISO()) {
     mv('mv-ubs-cimento-s', 'obra-ubs', 'ins-ubs-cimento', 'Saída', 15, -6, 'Fundação — sapatas', 'Manual'),
   ]
 
+  // ---- Notas de entrada (foto da nota fiscal + materiais que chegaram) ----
+  // Só a UBS tem uma, sem linhas de estoque: não mexe nos saldos que os outros testes conferem.
+  const notas_entrada = [
+    { id: 'nota-ubs-1', obra_id: 'obra-ubs', data: d(-5), foto: 'obra-ubs/nota-fiscal/00000000-0000-4000-8000-00000000b001.jpg', fornecedor: 'Depósito Parnamirim', numero: '3310', criado_por: P.ricardo },
+  ]
+
   // ---- Planejamento: a EAP de cada obra (a mãe vem antes das filhas: o seed insere nesta ordem) ----
   // Serra: 5 grupos, 10 atividades e uma arquivada (a churrasqueira, que o cliente desistiu).
   // UBS: só a fundação, com duas atividades.
@@ -508,7 +514,7 @@ export function criarMock(hoje = hojeISO()) {
     plantas_visuais, planta_etapas, planta_marcacoes, planta_quantitativos,
     profiles, obras, membros, funcionarios, equipamentos, frentes_servico,
     rdos, rdo_efetivo, rdo_equipamentos, rdo_frentes, rdo_frente_equipe, fotos,
-    materiais, pedidos_material, insumos, movimentos_estoque, atividades, restricoes, semana_atividades, subtarefas,
+    materiais, pedidos_material, insumos, movimentos_estoque, notas_entrada, atividades, restricoes, semana_atividades, subtarefas,
     medicoes, medicao_itens,
   }
 }

@@ -23,6 +23,7 @@ import { validarNovoPedido, validarMovimento, aplicarMovimento, novoPedido, lerQ
 import {
   montarEstoque, saldoDe, validarBaixa, lerMinimo, validarMinimo, efeitoNoEstoque, saidaDoQueSobrou, bloqueioNoEstoque, ordenarHistorico,
 } from './estoque.js'
+import { validarNota, juntarLinhas } from './notasEntrada.js'
 import {
   validarAtividade, proximaOrdem, trocaDeOrdem, idsParaArquivar, idsParaDesarquivar, calendarioDaObra, validarCalendario, lerProgresso,
   segundaDaSemana, ordemNoFim,
@@ -37,7 +38,7 @@ import {
 import { fraseDoErroInterno } from './erros.js'
 import { lerTudo } from './paginas.js'
 import { ordenarUsuarios } from './painelAdmin.js'
-import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, estaNoStorage, mensagemDoEnvio } from './fotos.js'
+import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, MODULO_NOTA, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, estaNoStorage, mensagemDoEnvio } from './fotos.js'
 import {
   ETAPAS_SUGERIDAS, validarPlanta, camposDaPlanta, validarEtapa, camposDaEtapa, proximaOrdemDeEtapa, trocaDeOrdemEtapa,
   avancoDe, normalizarLote, mensagemDoEnvioDaPlanta, conferirMarcacao, limparRotulo, pedeQuantidade, validarMarcacao,
@@ -52,7 +53,7 @@ import { pode, podeAbrir, obrasVisiveis, veTodasAsObras, textosDeObras, fonteDos
 export const TABELAS_DA_OBRA = [
   'rdos', 'rdo_efetivo', 'rdo_equipamentos', 'frentes_servico', 'rdo_frentes', 'rdo_frente_equipe', 'fotos',
   'pedidos_material', 'insumos', 'movimentos_estoque', 'atividades', 'restricoes', 'semana_atividades', 'subtarefas',
-  'medicoes', 'medicao_itens', 'plantas_visuais', 'planta_etapas', 'planta_marcacoes', 'planta_quantitativos',
+  'notas_entrada', 'medicoes', 'medicao_itens', 'plantas_visuais', 'planta_etapas', 'planta_marcacoes', 'planta_quantitativos',
 ]
 
 // ---------------------------------------------------------------------------
@@ -1381,7 +1382,119 @@ export const obterHistoricoInsumo = (insumoId) => executar(async () => {
   const obraId = obraAtual()
   if (!(await um('insumos', { id: insumoId, obra_id: obraId }))) return falha('Insumo não encontrado nesta obra.')
   const movimentos = await ler('movimentos_estoque', { obra_id: obraId, insumo_id: insumoId })
-  return ok(ordenarHistorico(movimentos.map((m) => ({ ...m, quantidade: Number(m.quantidade) }))))
+  const notas = await notasDoHistorico(obraId, movimentos)
+  return ok(ordenarHistorico(movimentos.map((m) => ({
+    ...m, quantidade: Number(m.quantidade), ...(m.nota_id && notas.has(m.nota_id) ? { nota: notas.get(m.nota_id) } : {}),
+  }))))
+})
+
+// A nota de cada entrada "Nota" do histórico: fornecedor e número para todos; o endereço da foto só
+// para quem pode ver a foto (o Gerente nem pede o endereço assinado).
+async function notasDoHistorico(obraId, movimentos) {
+  const ids = [...new Set(movimentos.map((m) => m.nota_id).filter(Boolean))]
+  let notas = []
+  // Em pedaços: a lista de ids vai na URL do pedido.
+  for (let i = 0; i < ids.length; i += 100) notas.push(...await ler('notas_entrada', { obra_id: obraId, id: ids.slice(i, i + 100) }))
+  const veFoto = posso('estoque.ver_foto_nota')
+  if (veFoto) notas = await comEndereco(notas, 'foto', 'foto_url')
+  return new Map(notas.map((n) => [n.id, { fornecedor: n.fornecedor ?? null, numero: n.numero ?? null, ...(veFoto ? { foto_url: n.foto_url } : {}) }]))
+}
+
+// ---------------------------------------------------------------------------
+// Entrada com nota: a foto (ou o PDF) da nota fiscal + os materiais que chegaram. Cada material
+// vira uma Entrada com origem "Nota" ligada à nota; apagar a nota leva as entradas junto.
+// ---------------------------------------------------------------------------
+
+const LIMITE_DO_PDF = 10 * 1024 * 1024
+
+// Sobe o arquivo da nota. Foto: encolhe e sobe como qualquer foto de nota. PDF: sobe como veio.
+export const subirNota = (arquivo) => executar(async () => {
+  if (/^image\//.test(arquivo?.type ?? '')) return uploadFoto(arquivo, MODULO_NOTA)
+  if (arquivo?.type !== 'application/pdf') return falha('Mande uma foto ou o PDF da nota.')
+  if (arquivo.size > LIMITE_DO_PDF) return falha('O PDF passa de 10 MB. Mande uma foto da nota ou um PDF menor.')
+  const obraId = obraAtual()
+  const id = crypto.randomUUID()
+  // No banco dos testes as obras não têm id de verdade (uuid) e nada sobe.
+  const caminho = authReal() ? caminhoDaFoto(obraId, MODULO_NOTA, id, 'pdf') : `${obraId}/${MODULO_NOTA}/${id}.pdf`
+  if (!authReal()) return ok({ caminho })
+  const { error } = await supabase.storage.from(PASTA_DE_FOTOS).upload(caminho, arquivo, { contentType: 'application/pdf', upsert: false })
+  if (error) return falha(mensagemDoEnvio(error).replace('A foto não subiu', 'O arquivo da nota não subiu').replace('tire a foto de novo', 'mande de novo'))
+  return ok({ caminho })
+})
+
+// Grava o cabeçalho e depois TODAS as linhas num pedido só (um INSERT: tudo ou nada). Se as linhas
+// falharem, o cabeçalho é desfeito: a nota nunca fica sem as entradas. O mesmo material em duas
+// linhas vira uma só.
+export const lancarNota = (dados) => executar(async () => {
+  if (!posso('estoque.entrada_nota')) return falha('Seu perfil não lança entrada com nota.')
+  const obraId = obraAtual()
+  const erro = Object.values(validarNota(dados, hoje()))[0]
+  if (erro) return falha(erro)
+  // O arquivo tem de ser desta obra: o banco também confere, mas a frase aqui é a que a pessoa entende.
+  if (!caminhoEhDe(dados.foto, obraId, MODULO_NOTA)) return falha('A foto da nota não é desta obra. Tire de novo.')
+  const linhas = juntarLinhas(dados.linhas)
+  const materiais = await ler('materiais', { id: linhas.map((l) => l.material_id) })
+  if (materiais.length !== linhas.length) return falha('Material não encontrado na lista.')
+  const insumos = []
+  for (const l of linhas) insumos.push(await garantirInsumo(obraId, l.material_id))
+  const nota = await inserir('notas_entrada', {
+    obra_id: obraId, data: dados.data, foto: dados.foto, fornecedor: dados.fornecedor?.trim() || null,
+    numero: dados.numero?.trim() || null, criado_por: usuario?.id ?? null,
+  })
+  try {
+    await inserirVarios('movimentos_estoque', linhas.map((l, i) => ({
+      obra_id: obraId, insumo_id: insumos[i].id, tipo: 'Entrada', quantidade: l.quantidade, data: dados.data,
+      frente: null, origem: 'Nota', pedido_id: null, nota_id: nota.id, criado_por: usuario?.id ?? null,
+    })))
+  } catch (e) {
+    // Quem lançou pode desfazer o cabeçalho enquanto ele não tem linhas (regra do banco, migration -32).
+    try { await apagarDeVerdade('notas_entrada', { id: nota.id, obra_id: obraId }) } catch (e2) { console.error('[dados] nota sem linhas não desfeita', e2) }
+    throw e
+  }
+  return ok(nota)
+})
+
+// Apaga a nota e, com ela, as entradas (cascade). Se o material já saiu da obra o banco recusa
+// (saldo negativo) e a frase diz qual material.
+export const apagarNota = (notaId) => executar(async () => {
+  if (!posso('estoque.apagar_nota')) return falha('Seu perfil não apaga entrada com nota.')
+  const obraId = obraAtual()
+  const filtro = { id: notaId, obra_id: obraId }
+  const nota = await um('notas_entrada', filtro)
+  if (!nota) return falha('Nota não encontrada nesta obra.')
+  try {
+    await apagarDeVerdade('notas_entrada', filtro)
+  } catch (e) {
+    if (!/saldo_negativo/.test(e.message)) throw e
+    const nome = await materialQueFicariaNegativo(obraId, nota)
+    if (!nome) throw e
+    return falha(`O estoque de ${nome} ficaria negativo: esse material já saiu da obra.`)
+  }
+  await apagarArquivos([nota.foto], obraId, MODULO_NOTA)
+  return ok(true)
+})
+
+// O primeiro material da nota cujo saldo ficaria abaixo de zero sem as entradas dela.
+async function materialQueFicariaNegativo(obraId, nota) {
+  const daNota = await ler('movimentos_estoque', { obra_id: obraId, nota_id: nota.id })
+  for (const insumoId of new Set(daNota.map((m) => m.insumo_id))) {
+    const todos = await ler('movimentos_estoque', { obra_id: obraId, insumo_id: insumoId })
+    if (saldoDe(todos.filter((m) => m.nota_id !== nota.id), insumoId) >= 0) continue
+    const insumo = await um('insumos', { id: insumoId, obra_id: obraId })
+    const material = insumo && await um('materiais', { id: insumo.material_id })
+    return material?.nome ?? null
+  }
+  return null
+}
+
+// A etiqueta QR leva ao insumo, mas ele pode ser de outra obra que não a aberta. Aqui se descobre
+// qual. EXCEÇÃO CONSCIENTE à regra multi-obra (como a trava de presença em duas obras): lê `insumos`
+// só por id, sem filtrar por obra. A RLS limita às obras que a pessoa vê; a tela só troca de obra
+// por um toque dela.
+export const localizarEtiqueta = (insumoId) => executar(async () => {
+  const insumo = await um('insumos', { id: insumoId })
+  const obra = insumo && await um('obras', { id: insumo.obra_id })
+  return ok({ obra: obra ? { id: obra.id, nome: obra.nome } : null })
 })
 
 export const salvarMinimo = (insumoId, texto) => executar(async () => {

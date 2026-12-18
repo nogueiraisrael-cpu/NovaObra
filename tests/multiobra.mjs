@@ -338,5 +338,18 @@ console.error = () => {} // o erro aqui é provocado de propósito; não suja a 
 conferir('sem obra escolhida, a camada se recusa', (await dados.listarFrentes()).erro, 'Nenhuma obra escolhida')
 console.error = registrar
 
+// Nota de entrada: a nota de uma obra não aparece nem se apaga com a outra aberta.
+reiniciarMock(dados)
+await dados.entrar('eng@novaobra.test', 'x')
+dados.definirObraAtual('obra-ubs')
+const notaUbs = await dados.lancarNota({ foto: `obra-ubs/nota-fiscal/${crypto.randomUUID()}.jpg`, data: hojeISOteste, fornecedor: 'Depósito', numero: '1', linhas: [{ material_id: 'mat-cimento', quantidade: '5' }] })
+conferir('nota lançada na UBS grava na UBS', [notaUbs.erro, notaUbs.data?.obra_id], [null, 'obra-ubs'])
+conferir('a entrada da nota entra no estoque da UBS', linhaDe((await dados.listarQuadroMateriais()).data.estoque, 'Cimento').saldo, 30)
+dados.definirObraAtual('obra-serra')
+conferir('com a Serra aberta, a nota da UBS não é achada', (await dados.apagarNota(notaUbs.data.id)).erro, 'Nota não encontrada nesta obra.')
+conferir('com a Serra aberta, o histórico do insumo da UBS não abre', (await dados.obterHistoricoInsumo('ins-ubs-cimento')).erro, 'Insumo não encontrado nesta obra.')
+conferir('a Serra não ganhou entrada nenhuma', (await dados.listarQuadroMateriais()).data.estoque.map((l) => l.saldo), estoqueSerra.map((l) => l.saldo))
+conferir('a etiqueta da UBS acha a UBS mesmo com a Serra aberta', (await dados.localizarEtiqueta('ins-ubs-cimento')).data.obra.id, 'obra-ubs')
+
 console.log(`${ok}/${tot} — multiobra`)
 process.exit(ok === tot ? 0 : 1)
