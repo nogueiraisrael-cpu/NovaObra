@@ -137,6 +137,12 @@ begin
     begin insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', '  ');
       insert into _r values ('Nota: sem foto é recusada', false);
     exception when check_violation then insert into _r values ('Nota: sem foto é recusada', true); end;
+    begin insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', ubs || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+      insert into _r values ('Nota: PDF da própria obra grava (migration -33)', true);
+    exception when others then insert into _r values ('Nota: PDF da própria obra grava (migration -33)', false); end;
+    begin insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', serra || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+      insert into _r values ('Nota: arquivo da pasta de outra obra é recusado', false);
+    exception when check_violation then insert into _r values ('Nota: arquivo da pasta de outra obra é recusado', true); end;
     begin insert into public.movimentos_estoque (obra_id, insumo_id, tipo, quantidade, data, origem) values (ubs, ins, 'Entrada', 1, '2030-01-07', 'Nota');
       insert into _r values ('Nota: linha de nota sem a nota é recusada', false);
     exception when check_violation then insert into _r values ('Nota: linha de nota sem a nota é recusada', true); end;

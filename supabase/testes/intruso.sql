@@ -215,6 +215,28 @@ begin
       when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR nota na própria|(%s)', p.nome, sqlerrm);
       when others then r := r || format('?|%s|storage fotos|MANDAR nota na própria|(%s)', p.nome, sqlerrm);
     end;
+    -- Nota em PDF (migration -33): mesmas portas da nota em foto; PDF fora de nota-fiscal é recusado.
+    begin
+      insert into storage.objects (bucket_id, name) values ('fotos', case when p.nome = 'Cliente' then ubs else serra end || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+      r := r || format('A|%s|storage fotos|MANDAR nota PDF na vizinha|(o arquivo entrou)', p.nome);
+    exception
+      when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR nota PDF na vizinha|(%s)', p.nome, sqlerrm);
+      when others then r := r || format('?|%s|storage fotos|MANDAR nota PDF na vizinha|(%s)', p.nome, sqlerrm);
+    end;
+    begin
+      insert into storage.objects (bucket_id, name) values ('fotos', case when p.nome = 'Cliente' then serra else ubs end || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+      r := r || format('%s|%s|storage fotos|MANDAR nota PDF na própria|(o arquivo entrou)', case when p.nome = 'Gerente' then 'P' else 'A' end, p.nome);
+    exception
+      when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR nota PDF na própria|(%s)', p.nome, sqlerrm);
+      when others then r := r || format('?|%s|storage fotos|MANDAR nota PDF na própria|(%s)', p.nome, sqlerrm);
+    end;
+    begin
+      insert into storage.objects (bucket_id, name) values ('fotos', case when p.nome = 'Cliente' then serra else ubs end || '/diario/' || gen_random_uuid() || '.pdf');
+      r := r || format('A|%s|storage fotos|MANDAR PDF no diário|(o arquivo entrou)', p.nome);
+    exception
+      when insufficient_privilege then r := r || format('F|%s|storage fotos|MANDAR PDF no diário|(%s)', p.nome, sqlerrm);
+      when others then r := r || format('?|%s|storage fotos|MANDAR PDF no diário|(%s)', p.nome, sqlerrm);
+    end;
     -- A regra de abrir e apagar (privado.pode_foto): a da obra vizinha e a nota fiscal (só o Engenheiro abre)
     r := r || format('%s|%s|storage fotos|ABRIR foto da obra vizinha|', case when privado.pode_foto(serra || '/diario/x.jpg') and p.nome <> 'Cliente' or privado.pode_foto(ubs || '/diario/x.jpg') and p.nome <> 'Gerente' then 'A' else 'F' end, p.nome);
     r := r || format('%s|%s|storage fotos|ABRIR planta da obra vizinha|', case when privado.pode_foto(serra || '/plantas/' || gen_random_uuid() || '.png') and p.nome <> 'Cliente' or privado.pode_foto(ubs || '/plantas/' || gen_random_uuid() || '.png') and p.nome <> 'Gerente' then 'A' else 'F' end, p.nome);

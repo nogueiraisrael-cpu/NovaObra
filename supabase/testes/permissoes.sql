@@ -14,7 +14,7 @@ declare
   pl_ubs uuid := gen_random_uuid(); pl_serra uuid := gen_random_uuid(); mk_ubs uuid := gen_random_uuid(); mk_serra uuid := gen_random_uuid();
   mk_ger uuid; bate boolean; q_ger uuid;
   ins_ubs uuid; ins_serra uuid; nota_adm uuid := gen_random_uuid(); nota_vazia_adm uuid := gen_random_uuid();
-  nota_serra uuid := gen_random_uuid(); nota_ger uuid; nota_vazia_ger uuid; arq_nota text;
+  nota_serra uuid := gen_random_uuid(); nota_ger uuid; nota_vazia_ger uuid; arq_nota text; arq_pdf text;
 begin
   select id into adm from public.profiles where role = 'admin_master' and status = 'ativo' order by created_at limit 1;
   select id into ubs from public.obras where codigo = 'UBS-NE';
@@ -211,7 +211,7 @@ begin
     update public.movimentos_estoque set origem = 'Pedido', nota_id = null where nota_id in (nota_ger, nota_adm);
     get diagnostics n = row_count;
     insert into _r values ('gerente não transforma linha de nota em de pedido', n = 0);
-  exception when others then insert into _r values ('gerente não transforma linha de nota em de pedido', true); end;
+  exception when insufficient_privilege or check_violation then insert into _r values ('gerente não transforma linha de nota em de pedido', true); end;
   -- A foto da nota no Storage: o Gerente MANDA, mas não abre nem apaga (a nota mostra preço).
   arq_nota := ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg';
   begin
@@ -230,6 +230,42 @@ begin
   insert into _r values ('gerente não manda nota em PNG', not privado.pode_mandar_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.png'));
   insert into _r values ('gerente não manda em pasta que não existe', not privado.pode_mandar_foto(ubs || '/outra/' || gen_random_uuid() || '.jpg'));
   insert into _r values ('gerente continua mandando foto do diário', privado.pode_mandar_foto(ubs || '/diario/' || gen_random_uuid() || '.jpg'));
+  -- Nota em PDF (18/12/2026): só em nota-fiscal; o Gerente manda, não abre nem apaga.
+  arq_pdf := ubs || '/nota-fiscal/' || gen_random_uuid() || '.pdf';
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', arq_pdf);
+    insert into _r values ('gerente manda a nota em PDF da UBS', true);
+  exception when others then insert into _r values ('gerente manda a nota em PDF da UBS (' || sqlerrm || ')', false); end;
+  select count(*) into n from storage.objects where name = arq_pdf; insert into _r values ('gerente não lê a nota em PDF que mandou', n = 0);
+  delete from storage.objects where name = arq_pdf; get diagnostics n = row_count;
+  insert into _r values ('gerente não apaga a nota em PDF', n = 0);
+  insert into _r values ('gerente não abre a nota em PDF', not privado.pode_foto(arq_pdf));
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', ubs || '/diario/' || gen_random_uuid() || '.pdf');
+    insert into _r values ('gerente não manda PDF no diário', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não manda PDF no diário', true); end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', ubs || '/plantas/' || gen_random_uuid() || '.pdf');
+    insert into _r values ('gerente não manda PDF como planta', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não manda PDF como planta', true); end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('fotos', serra || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+    insert into _r values ('gerente não manda nota em PDF na Serra', false);
+  exception when insufficient_privilege then insert into _r values ('gerente não manda nota em PDF na Serra', true); end;
+  insert into _r values ('gerente não manda PDF com nome livre', not privado.pode_mandar_foto(ubs || '/nota-fiscal/x.pdf'));
+  -- A foto da nota precisa estar na pasta da própria obra (CHECK da migration -33), em .jpg ou .pdf.
+  begin
+    insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', serra || '/nota-fiscal/' || gen_random_uuid() || '.jpg');
+    insert into _r values ('nota da UBS não aponta a pasta da Serra', false);
+  exception when check_violation then insert into _r values ('nota da UBS não aponta a pasta da Serra', true); end;
+  begin
+    insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', ubs || '/diario/' || gen_random_uuid() || '.jpg');
+    insert into _r values ('nota não aponta a pasta do diário', false);
+  exception when check_violation then insert into _r values ('nota não aponta a pasta do diário', true); end;
+  begin
+    insert into public.notas_entrada (obra_id, data, foto) values (ubs, '2030-01-07', ubs || '/nota-fiscal/' || gen_random_uuid() || '.pdf');
+    insert into _r values ('nota com PDF da própria obra é aceita', true);
+  exception when others then insert into _r values ('nota com PDF da própria obra é aceita (' || sqlerrm || ')', false); end;
 
   -- Gestão à Vista
   select count(*) into n from public.plantas_visuais where obra_id = serra; insert into _r values ('gerente não vê planta da Serra', n = 0);
@@ -315,6 +351,12 @@ begin
     insert into _r values ('nem o engenheiro muda situação pelo navegador', false);
   exception when insufficient_privilege then insert into _r values ('nem o engenheiro muda situação pelo navegador', true); end;
   insert into _r values ('engenheiro abre nota fiscal', privado.pode_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.jpg'));
+  insert into _r values ('engenheiro abre nota fiscal em PDF', privado.pode_foto(ubs || '/nota-fiscal/' || gen_random_uuid() || '.pdf'));
+  select count(*) into n from storage.objects where name = arq_pdf; insert into _r values ('engenheiro lê a nota em PDF que o gerente mandou', n = 1);
+  delete from storage.objects where name = arq_pdf; get diagnostics n = row_count;
+  insert into _r values ('engenheiro apaga a nota em PDF', n = 1);
+  insert into _r values ('engenheiro não abre PDF no diário', not privado.pode_foto(ubs || '/diario/' || gen_random_uuid() || '.pdf'));
+  insert into _r values ('engenheiro não abre PDF como planta', not privado.pode_foto(ubs || '/plantas/' || gen_random_uuid() || '.pdf'));
   select count(*) into n from storage.objects where name = arq_nota; insert into _r values ('engenheiro lê a foto da nota que o gerente mandou', n = 1);
   delete from storage.objects where name = arq_nota; get diagnostics n = row_count;
   insert into _r values ('engenheiro apaga a foto da nota', n = 1);
