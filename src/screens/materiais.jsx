@@ -371,6 +371,8 @@ export default function Materiais() {
   // Ao mover, o cartão sai da coluna na hora e o de baixo sobe para o mesmo lugar: sem esta
   // pausa, o segundo toque de um toque duplo avançaria o pedido de baixo.
   const [pausa, setPausa] = useState(false)
+  // A gaveta da nota está subindo o arquivo ou gravando: fundo, Esc e Cancelar não a fecham.
+  const [notaOcupada, setNotaOcupada] = useState(false)
   const hoje = hojeISO()
 
   // "Tentar de novo" da tela de erro: busca tudo de novo.
@@ -474,7 +476,8 @@ export default function Materiais() {
 
   // A nota já foi gravada pela própria gaveta (ela mostra o erro e fica aberta se falhar).
   function notaSalva() {
-    setGaveta(null)
+    setNotaOcupada(false)
+    setGaveta((g) => (g?.tipo === 'nota' ? null : g))
     toast('Entrada com nota salva')
     atualizarQuieto()
   }
@@ -489,6 +492,10 @@ export default function Materiais() {
     toast('Nota apagada')
     atualizarQuieto()
     return true
+  }
+
+  function fecharNota() {
+    if (!notaOcupada) setGaveta(null)
   }
 
   function avancar(p, novo) {
@@ -527,8 +534,8 @@ export default function Materiais() {
       <Gaveta aberta={gaveta?.tipo === 'insumo'} fechar={() => setGaveta(null)} rotulo="Histórico do insumo">
         {gaveta?.tipo === 'insumo' && insumoAberto && <HistoricoInsumo key={insumoAberto.id} linha={insumoAberto} fechar={() => setGaveta(null)} salvarMinimo={mudarMinimo} desfazerBaixa={desfazerUmaBaixa} apagarNota={apagarUmaNota} />}
       </Gaveta>
-      <Gaveta aberta={gaveta?.tipo === 'nota'} fechar={() => setGaveta(null)} rotulo="Entrada com nota">
-        {gaveta?.tipo === 'nota' && <FormEntradaNota catalogo={catalogo} hoje={hoje} fechar={() => setGaveta(null)} salvo={notaSalva} />}
+      <Gaveta aberta={gaveta?.tipo === 'nota'} fechar={fecharNota} rotulo="Entrada com nota">
+        {gaveta?.tipo === 'nota' && <FormEntradaNota catalogo={catalogo} hoje={hoje} fechar={fecharNota} salvo={notaSalva} aoOcupar={setNotaOcupada} />}
       </Gaveta>
     </>
   )

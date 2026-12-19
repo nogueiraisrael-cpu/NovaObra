@@ -3,7 +3,7 @@
 // quantidade. Ao salvar: o arquivo sobe primeiro; só depois grava a nota e as entradas.
 import { useEffect, useRef, useState } from 'react'
 import { lancarNota, posso, subirNota } from '../lib/dados.js'
-import { validarNota, temMaterialRepetido } from '../lib/notasEntrada.js'
+import { validarNota, temMaterialRepetido, linhaParaGravar } from '../lib/notasEntrada.js'
 import { ehPdf } from '../lib/fotos.js'
 import { filtrarQuantidade, materialDoPedido, pedidoComCatalogo } from '../lib/materiais.js'
 import { CATEGORIAS_MATERIAL } from '../lib/listas.js'
@@ -12,15 +12,6 @@ import { ErroCampo, Icon } from '../components/index.jsx'
 // Só a chave de cada linha na lista (React): não guarda dado de obra nenhuma.
 let proximaChave = 0
 const linhaVazia = () => ({ chave: ++proximaChave, manual: false, material_id: '', material_nome: '', unidade: '', categoria: '', quantidade: '' })
-
-// O que vai para o banco: material da lista vira { material_id, quantidade }; escrito à mão com o
-// nome de um da lista vira esse da lista (pedidoComCatalogo); escrito novo vai com nome, unidade e categoria.
-function paraGravar(linha, catalogo) {
-  const { chave: _chave, ...l } = pedidoComCatalogo(linha, catalogo)
-  return l.manual
-    ? { manual: true, material_nome: l.material_nome, unidade: l.unidade, categoria: l.categoria, quantidade: l.quantidade }
-    : { material_id: l.material_id, quantidade: l.quantidade }
-}
 
 function LinhaMaterial({ linha, catalogo, unidades, mudar, tirar, travado }) {
   const id = `en-${linha.chave}`
@@ -77,7 +68,9 @@ function LinhaMaterial({ linha, catalogo, unidades, mudar, tirar, travado }) {
   )
 }
 
-export function FormEntradaNota({ catalogo, hoje, fechar, salvo }) {
+// `aoOcupar(true|false)` avisa a tela de fora enquanto sobe e grava: nessa hora a gaveta não fecha
+// (fechar no meio perderia a frase de erro, e reabrir e salvar de novo faria uma segunda nota).
+export function FormEntradaNota({ catalogo, hoje, fechar, salvo, aoOcupar }) {
   const [f, setF] = useState({ data: hoje, fornecedor: '', numero: '' })
   const [linhas, setLinhas] = useState(() => [linhaVazia()])
   const [arquivo, setArquivo] = useState(null)
@@ -91,7 +84,7 @@ export function FormEntradaNota({ catalogo, hoje, fechar, salvo }) {
   const trava = useRef(false)
   useEffect(() => () => { if (previa) URL.revokeObjectURL(previa) }, [previa])
 
-  const gravar = linhas.map((l) => paraGravar(l, catalogo))
+  const gravar = linhas.map((l) => linhaParaGravar(l, catalogo))
   const erros = validarNota({ foto: arquivo ? 'escolhido' : null, data: f.data, linhas: gravar }, hoje)
   const mostrar = (campo) => tentou && erros[campo]
   const unidades = [...new Set(catalogo.map((m) => m.unidade))].sort()
@@ -118,11 +111,13 @@ export function FormEntradaNota({ catalogo, hoje, fechar, salvo }) {
     setErroGeral(null)
     if (Object.keys(erros).length) return
     trava.current = true
+    aoOcupar(true)
     try {
       await subirEGravar()
     } finally {
       trava.current = false
       setGravando(null)
+      aoOcupar(false)
     }
   }
 

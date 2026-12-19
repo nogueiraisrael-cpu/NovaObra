@@ -1,5 +1,5 @@
 // Regras da entrada com nota (foto da NF + materiais que chegaram). Puras.
-import { lerQuantidade, validarMaterialEscrito, normalizarNomeMaterial } from './materiais.js'
+import { lerQuantidade, validarMaterialEscrito, normalizarNomeMaterial, pedidoComCatalogo } from './materiais.js'
 
 // Soma em centésimos: 0,1 + 0,2 não pode virar 0,30000000000000004 (igual a `saldoDe`).
 const arredondar = (n) => Math.round(n * 100) / 100
@@ -52,3 +52,13 @@ export function rotuloDaNota(nota) {
 
 // Movimento que veio de uma nota (é por ela que se apaga, não pelo movimento).
 export const ehEntradaDeNota = (m) => m.origem === 'Nota' && Boolean(m.nota_id)
+
+// A linha da tela como vai para o banco: material da lista vira { material_id, quantidade }; escrito à
+// mão com o nome de um da lista vira esse da lista (pedidoComCatalogo); escrito novo vai com nome,
+// unidade e categoria. O que é só da tela (a chave da linha) fica de fora.
+export function linhaParaGravar(linha, catalogo) {
+  const l = pedidoComCatalogo(linha, catalogo)
+  return l.manual
+    ? { manual: true, material_nome: l.material_nome, unidade: l.unidade, categoria: l.categoria, quantidade: l.quantidade }
+    : { material_id: l.material_id, quantidade: l.quantidade }
+}

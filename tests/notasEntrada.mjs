@@ -1,5 +1,5 @@
 // Nota de entrada: o que a nota precisa ter e a soma das linhas do mesmo material.
-import { validarNota, juntarLinhas, temMaterialRepetido, rotuloDaNota, ehEntradaDeNota } from '../src/lib/notasEntrada.js'
+import { validarNota, juntarLinhas, temMaterialRepetido, rotuloDaNota, ehEntradaDeNota, linhaParaGravar } from '../src/lib/notasEntrada.js'
 
 let ok = 0
 let tot = 0
@@ -50,6 +50,12 @@ conferir('rótulo sem nada (ou nota que não veio)', [rotuloDaNota({}), rotuloDa
 conferir('entrada de nota', ehEntradaDeNota({ tipo: 'Entrada', origem: 'Nota', nota_id: 'n1' }), true)
 conferir('entrada de pedido não é de nota', ehEntradaDeNota({ tipo: 'Entrada', origem: 'Pedido', nota_id: null }), false)
 conferir('origem Nota sem nota_id não é', ehEntradaDeNota({ tipo: 'Entrada', origem: 'Nota', nota_id: null }), false)
+
+
+const CAT = [{ id: 'm1', nome: 'Cimento CP-II', unidade: 'saco', categoria: 'Material grosso', ativo: true }]
+conferir('linha da lista vai só com material e quantidade', linhaParaGravar({ chave: 3, manual: false, material_id: 'm1', material_nome: 'x', unidade: '', categoria: '', quantidade: '2' }, CAT), { material_id: 'm1', quantidade: '2' })
+conferir('escrito à mão com nome da lista vira o da lista', linhaParaGravar({ chave: 4, manual: true, material_id: '', material_nome: ' cimento cp-ii ', unidade: 'kg', categoria: '', quantidade: '5' }, CAT), { material_id: 'm1', quantidade: '5' })
+conferir('escrito novo vai com nome, unidade e categoria (sem a chave)', linhaParaGravar({ chave: 5, manual: true, material_id: '', material_nome: 'Tubo', unidade: 'barra', categoria: 'Instalações', quantidade: '1' }, CAT), { manual: true, material_nome: 'Tubo', unidade: 'barra', categoria: 'Instalações', quantidade: '1' })
 
 console.log(`${ok}/${tot} — notasEntrada`)
 process.exit(ok === tot ? 0 : 1)
