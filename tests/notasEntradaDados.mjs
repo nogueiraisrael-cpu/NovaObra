@@ -36,6 +36,21 @@ conferir('a areia ganha insumo e saldo', await saldoDe('Areia'), (antesAreia ?? 
 const dupla = await dados.lancarNota(nota(SERRA, [{ material_id: 'mat-brita', quantidade: '1' }, { material_id: 'mat-brita', quantidade: '1,5' }]))
 conferir('o mesmo material 2x vira 1 linha', (await memoria.ler('movimentos_estoque', { nota_id: dupla.data.id })).map((m) => m.quantidade), [2.5])
 
+// ── Material escrito à mão ("+ material novo"): entra na lista e depois a nota ─────────────────
+const catalogoAntes = (await memoria.ler('materiais', {})).length
+const novo = { manual: true, material_nome: ' Tubo  PVC 100 mm ', unidade: 'barra', categoria: 'Instalações', quantidade: '4' }
+const comNovo = await dados.lancarNota(nota(SERRA, [{ material_id: 'mat-brita', quantidade: '1' }, novo]))
+conferir('nota com material novo é gravada', comNovo.erro, null)
+conferir('o material novo entra na lista', (await memoria.ler('materiais', {})).length, catalogoAntes + 1)
+conferir('e ganha saldo no estoque da obra', await saldoDe('Tubo PVC 100 mm'), 4)
+const deNovoNovo = await dados.lancarNota(nota(SERRA, [{ ...novo, material_nome: 'TUBO PVC 100 MM' }]))
+conferir('escrever o mesmo nome de novo usa o da lista', [deNovoNovo.erro, (await memoria.ler('materiais', {})).length, await saldoDe('Tubo PVC 100 mm')], [null, catalogoAntes + 1, 8])
+const outraUn = await dados.lancarNota(nota(SERRA, [{ ...novo, unidade: 'm' }]))
+conferir('mesmo nome com outra unidade é recusado', outraUn.erro, '"Tubo PVC 100 mm" já está na lista, medido em barra. Escolha da lista e confira a quantidade.')
+const notasAntesNovo = (await memoria.ler('notas_entrada', {})).length
+conferir('material novo sem unidade é recusado antes de gravar', (await dados.lancarNota(nota(SERRA, [{ ...novo, material_nome: 'Outro', unidade: '' }]))).erro, 'Informe a unidade (ex.: saco, m³, un).')
+conferir('e nada é gravado (nem nota, nem material)', [(await memoria.ler('notas_entrada', {})).length, (await memoria.ler('materiais', {})).length], [notasAntesNovo, catalogoAntes + 1])
+
 // ── Recusas ─────────────────────────────────────────────────────────────────────────────────
 const notasAntes = (await memoria.ler('notas_entrada', {})).length
 const semFoto = await dados.lancarNota(nota(SERRA, [{ material_id: 'mat-brita', quantidade: '1' }], { foto: '' }))
@@ -104,6 +119,9 @@ const grande = new File(['x'], 'grande.pdf', { type: 'application/pdf' })
 Object.defineProperty(grande, 'size', { value: 10 * 1024 * 1024 + 1 })
 conferir('PDF acima de 10 MB é recusado com frase', (await dados.subirNota(grande)).erro, 'O PDF passa de 10 MB. Mande uma foto da nota ou um PDF menor.')
 conferir('outro tipo de arquivo é recusado', (await dados.subirNota(new File(['x'], 'a.txt', { type: 'text/plain' }))).erro, 'Mande uma foto ou o PDF da nota.')
+const semTipo = await dados.subirNota(new File(['%PDF-1.4'], 'DANFE.pdf', { type: '' }))
+conferir('PDF sem tipo (Android) sobe pelo nome .pdf', /^obra-serra\/nota-fiscal\/[0-9a-f-]{36}\.pdf$/.test(semTipo.data?.caminho ?? ''), true)
+conferir('arquivo sem tipo e sem .pdf é recusado', (await dados.subirNota(new File(['x'], 'nota', { type: '' }))).erro, 'Mande uma foto ou o PDF da nota.')
 conferir('o caminho do PDF vale para lançar a nota', (await dados.lancarNota(nota(SERRA, [{ material_id: 'mat-brita', quantidade: '1' }], { foto: pdf.data.caminho }))).erro, null)
 
 console.log(`${ok}/${tot} — entrada com nota (dados)`)

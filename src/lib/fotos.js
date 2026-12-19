@@ -53,3 +53,21 @@ export function mensagemDoEnvio(erro) {
   if (/413|too large|exceeded/i.test(texto)) return 'A foto não subiu: ficou grande demais. Tente outra.'
   return 'A foto não subiu. O resto você pode salvar; tente a foto de novo depois.'
 }
+
+// O mesmo para o arquivo da nota (foto ou PDF). Aqui não há "resto para salvar": sem o arquivo,
+// a nota não grava.
+export function mensagemDoEnvioDaNota(erro) {
+  const texto = `${erro?.statusCode ?? ''} ${erro?.message ?? ''}`
+  if (/fetch|network|load failed/i.test(texto)) return 'O arquivo da nota não subiu: sem internet. Nada foi gravado; mande de novo quando a internet voltar.'
+  if (/403|row-level security|unauthorized|not allowed/i.test(texto)) return 'O arquivo da nota não subiu: você não tem permissão para mandar nota aqui.'
+  if (/413|too large|exceeded/i.test(texto)) return 'O arquivo da nota não subiu: ficou grande demais. Mande uma foto da nota ou um PDF menor.'
+  return 'O arquivo da nota não subiu. Nada foi gravado; mande de novo.'
+}
+
+// O arquivo escolhido é PDF? Alguns seletores de arquivo do Android entregam o PDF sem tipo:
+// aí vale a extensão do nome.
+export function ehPdf(arquivo) {
+  if (!arquivo) return false
+  if (arquivo.type === 'application/pdf') return true
+  return !arquivo.type && /\.pdf$/i.test(arquivo.name ?? '')
+}

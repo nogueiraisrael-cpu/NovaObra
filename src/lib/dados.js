@@ -38,7 +38,7 @@ import {
 import { fraseDoErroInterno } from './erros.js'
 import { lerTudo } from './paginas.js'
 import { ordenarUsuarios } from './painelAdmin.js'
-import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, MODULO_NOTA, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, estaNoStorage, mensagemDoEnvio } from './fotos.js'
+import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, MODULO_NOTA, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from './fotos.js'
 import {
   ETAPAS_SUGERIDAS, validarPlanta, camposDaPlanta, validarEtapa, camposDaEtapa, proximaOrdemDeEtapa, trocaDeOrdemEtapa,
   avancoDe, normalizarLote, mensagemDoEnvioDaPlanta, conferirMarcacao, limparRotulo, pedeQuantidade, validarMarcacao,
@@ -1409,8 +1409,8 @@ const LIMITE_DO_PDF = 10 * 1024 * 1024
 
 // Sobe o arquivo da nota. Foto: encolhe e sobe como qualquer foto de nota. PDF: sobe como veio.
 export const subirNota = (arquivo) => executar(async () => {
-  if (/^image\//.test(arquivo?.type ?? '')) return uploadFoto(arquivo, MODULO_NOTA)
-  if (arquivo?.type !== 'application/pdf') return falha('Mande uma foto ou o PDF da nota.')
+  if (/^image\//.test(arquivo?.type ?? '')) return uploadFoto(arquivo, MODULO_NOTA, mensagemDoEnvioDaNota)
+  if (!ehPdf(arquivo)) return falha('Mande uma foto ou o PDF da nota.')
   if (arquivo.size > LIMITE_DO_PDF) return falha('O PDF passa de 10 MB. Mande uma foto da nota ou um PDF menor.')
   const obraId = obraAtual()
   const id = crypto.randomUUID()
@@ -1418,7 +1418,7 @@ export const subirNota = (arquivo) => executar(async () => {
   const caminho = authReal() ? caminhoDaFoto(obraId, MODULO_NOTA, id, 'pdf') : `${obraId}/${MODULO_NOTA}/${id}.pdf`
   if (!authReal()) return ok({ caminho })
   const { error } = await supabase.storage.from(PASTA_DE_FOTOS).upload(caminho, arquivo, { contentType: 'application/pdf', upsert: false })
-  if (error) return falha(mensagemDoEnvio(error).replace('A foto não subiu', 'O arquivo da nota não subiu').replace('tire a foto de novo', 'mande de novo'))
+  if (error) return falha(mensagemDoEnvioDaNota(error))
   return ok({ caminho })
 })
 
@@ -1432,7 +1432,17 @@ export const lancarNota = (dados) => executar(async () => {
   if (erro) return falha(erro)
   // O arquivo tem de ser desta obra: o banco também confere, mas a frase aqui é a que a pessoa entende.
   if (!caminhoEhDe(dados.foto, obraId, MODULO_NOTA)) return falha('A foto da nota não é desta obra. Tire de novo.')
-  const linhas = juntarLinhas(dados.linhas)
+  // Material escrito à mão entra na lista ANTES da nota (como no pedido): se a nota falhar depois,
+  // o material fica na lista e salvar de novo o reaproveita.
+  const escritas = []
+  if (dados.linhas.some((l) => l.manual) && !posso('catalogo.criar')) return falha('Sem permissão para incluir material na lista.')
+  for (const l of dados.linhas) {
+    if (!l.manual) { escritas.push(l); continue }
+    const achado = await acharOuCriarMaterial(l)
+    if (achado.erro) return falha(achado.erro)
+    escritas.push({ material_id: achado.material.id, quantidade: l.quantidade })
+  }
+  const linhas = juntarLinhas(escritas)
   const materiais = await ler('materiais', { id: linhas.map((l) => l.material_id) })
   if (materiais.length !== linhas.length) return falha('Material não encontrado na lista.')
   const insumos = []
@@ -1870,14 +1880,15 @@ export const excluirMedicao = (id) => executar(async () => {
 // sobe, e a tabela guarda só o caminho que volta. Falhou o envio: a tela avisa e salva o resto.
 // ---------------------------------------------------------------------------
 
-export const uploadFoto = (arquivo, modulo) => executar(async () => {
+// `mensagem` troca a frase do envio que falhou (a da nota não tem "o resto você pode salvar").
+export const uploadFoto = (arquivo, modulo, mensagem = mensagemDoEnvio) => executar(async () => {
   // A obra é a do toque: trocar de obra enquanto a foto encolhe não manda para a pasta da outra.
   const caminho = caminhoDaFoto(obraAtual(), modulo, crypto.randomUUID())
   let foto
   try { foto = await encolherFoto(arquivo) } catch (_) { return falha('Não foi possível ler essa foto. Tente outra.') }
   if (!authReal()) return ok({ caminho })
   const { error } = await supabase.storage.from(PASTA_DE_FOTOS).upload(caminho, foto, { contentType: 'image/jpeg', upsert: false })
-  if (error) return falha(mensagemDoEnvio(error))
+  if (error) return falha(mensagem(error))
   return ok({ caminho })
 })
 

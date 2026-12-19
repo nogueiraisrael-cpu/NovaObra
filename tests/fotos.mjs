@@ -1,5 +1,5 @@
 // Fotos no Storage: o caminho que o banco confere e as frases de envio que falhou.
-import { caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, estaNoStorage, mensagemDoEnvio } from '../src/lib/fotos.js'
+import { caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from '../src/lib/fotos.js'
 
 let ok = 0
 let tot = 0
@@ -50,6 +50,17 @@ conferir('sem internet', mensagemDoEnvio({ message: 'Failed to fetch' }), 'A fot
 conferir('sem permissão', mensagemDoEnvio({ statusCode: '403', message: 'new row violates row-level security policy' }), 'A foto não subiu: você não tem permissão para mandar foto aqui.')
 conferir('grande demais', mensagemDoEnvio({ statusCode: '413', message: 'Payload too large' }), 'A foto não subiu: ficou grande demais. Tente outra.')
 conferir('erro desconhecido não vaza inglês', mensagemDoEnvio({ message: 'weird' }), 'A foto não subiu. O resto você pode salvar; tente a foto de novo depois.')
+
+conferir('nota: sem internet', mensagemDoEnvioDaNota({ message: 'Failed to fetch' }), 'O arquivo da nota não subiu: sem internet. Nada foi gravado; mande de novo quando a internet voltar.')
+conferir('nota: sem permissão', mensagemDoEnvioDaNota({ statusCode: '403', message: 'new row violates row-level security policy' }), 'O arquivo da nota não subiu: você não tem permissão para mandar nota aqui.')
+conferir('nota: grande demais', mensagemDoEnvioDaNota({ statusCode: '413', message: 'Payload too large' }), 'O arquivo da nota não subiu: ficou grande demais. Mande uma foto da nota ou um PDF menor.')
+conferir('nota: erro desconhecido não vaza inglês', mensagemDoEnvioDaNota({ message: 'weird' }), 'O arquivo da nota não subiu. Nada foi gravado; mande de novo.')
+
+conferir('PDF pelo tipo', ehPdf({ type: 'application/pdf', name: 'nota' }), true)
+conferir('PDF sem tipo (alguns Android) pelo nome', ehPdf({ type: '', name: 'DANFE 123.PDF' }), true)
+conferir('sem tipo e sem .pdf não é PDF', ehPdf({ type: '', name: 'nota.txt' }), false)
+conferir('tipo de outra coisa com nome .pdf não é PDF', ehPdf({ type: 'text/plain', name: 'nota.pdf' }), false)
+conferir('sem arquivo não é PDF', ehPdf(null), false)
 
 console.log(`${ok}/${tot} — fotos`)
 if (ok !== tot) process.exit(1)
