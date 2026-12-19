@@ -9,6 +9,10 @@ autorizada pelo dono em 02/11/2026:** o SheetJS (`xlsx`), só para ler e gerar p
 **Segunda exceção, autorizada pelo dono em 16/11/2026:** o `pdfjs-dist` (Mozilla, versão fixa 4.10.38, build
 `legacy` para celular antigo), só para transformar o PDF da planta em imagem na Gestão à Vista
 (`src/lib/plantaImagem.js`), carregado sob demanda quando alguém sobe um PDF.
+**Terceira exceção, autorizada pelo dono em 17/12/2026:** duas bibliotecas gratuitas e pequenas para a etiqueta QR do
+estoque, sempre carregadas sob demanda (`import()`), em versão fixa: o `qrcode-generator` 2.0.4 (MIT), só para desenhar o
+QR da etiqueta (`src/screens/etiquetas.jsx`, aberta por "Imprimir etiquetas"), e o `jsqr` 1.4.0 (Apache-2.0), só para ler o
+QR pela câmera quando o aparelho não tem `BarcodeDetector`. Nenhuma das duas fala com a rede nem tem dependência.
 Perfis: Engenheiro (`src/pages/AppEngenheiro.jsx`), Cliente (`src/pages/AppCliente.jsx`, v1.1),
 Pendente (`src/pages/Pendente.jsx`). Decisões de produto: `PLANO-DO-PROJETO.md` e os dois PRDs.
 

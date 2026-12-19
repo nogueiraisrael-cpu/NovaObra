@@ -12,7 +12,7 @@ import { Carregando, ErroCampo, ErroCarga, Pill, Vazio } from '../components/ind
 const COR_SITUACAO = { 'Crítico': 'bad', 'Ok': 'ok', 'Sem mínimo': 'idle' }
 
 // ---------- tabela: insumo | saldo | mínimo | situação ----------
-export function VistaEstoque({ linhas, abrir }) {
+export function VistaEstoque({ linhas, abrir, imprimir }) {
   const [busca, setBusca] = useState('')
   const [soCriticos, setSoCriticos] = useState(false)
 
@@ -27,6 +27,7 @@ export function VistaEstoque({ linhas, abrir }) {
         <input className="field" type="search" placeholder="Buscar insumo" aria-label="Buscar insumo"
           value={busca} onChange={(e) => setBusca(e.target.value)} />
         <button className={`tab${soCriticos ? ' on' : ''}`} aria-pressed={soCriticos} onClick={() => setSoCriticos(!soCriticos)}>Só críticos</button>
+        {posso('estoque.ver') && <button className="tab" onClick={imprimir}>Imprimir etiquetas</button>}
       </div>
       {visiveis.length
         ? (

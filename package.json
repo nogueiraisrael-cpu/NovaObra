@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",
+    "jsqr": "1.4.0",
     "pdfjs-dist": "4.10.38",
+    "qrcode-generator": "2.0.4",
     "react": "latest",
     "react-dom": "latest",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"

@@ -22,3 +22,12 @@ export function destinoDaEtiqueta(insumoId, { insumosDaObra, obraDoInsumo }) {
   if (obraDoInsumo) return { tipo: 'outra_obra', obra: obraDoInsumo }
   return { tipo: 'desconhecida' }
 }
+
+// A folha A4 leva 3 colunas × 7 linhas. Quebra a lista em folhas desse tamanho.
+export const ETIQUETAS_POR_FOLHA = 21
+
+export function folhasDeEtiquetas(itens, porFolha = ETIQUETAS_POR_FOLHA) {
+  const folhas = []
+  for (let i = 0; i < itens.length; i += porFolha) folhas.push(itens.slice(i, i + porFolha))
+  return folhas
+}

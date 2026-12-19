@@ -1,5 +1,5 @@
 // Etiqueta QR: o link que vai no QR, a leitura dele e para onde a leitura leva.
-import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta } from '../src/lib/etiquetas.js'
+import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta, folhasDeEtiquetas } from '../src/lib/etiquetas.js'
 
 let ok = 0
 let tot = 0
@@ -30,6 +30,13 @@ conferir('desta obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: null }), {
 conferir('de outra obra que vejo', destinoDaEtiqueta(U2, { ...base, obraDoInsumo: { id: 'o2', nome: 'Serra' } }), { tipo: 'outra_obra', obra: { id: 'o2', nome: 'Serra' } })
 conferir('que não vejo', destinoDaEtiqueta(U3, { ...base, obraDoInsumo: null }), { tipo: 'desconhecida' })
 conferir('insumo da obra atual vence o aviso de outra obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: { id: 'o1', nome: 'UBS' } }), { tipo: 'baixa' })
+
+const n = (k) => Array.from({ length: k }, (_, i) => i)
+conferir('0 etiquetas: nenhuma folha', folhasDeEtiquetas([]), [])
+conferir('21 cabem numa folha', folhasDeEtiquetas(n(21)).map((f) => f.length), [21])
+conferir('22 viram duas folhas', folhasDeEtiquetas(n(22)).map((f) => f.length), [21, 1])
+conferir('50 viram 21+21+8', folhasDeEtiquetas(n(50)).map((f) => f.length), [21, 21, 8])
+conferir('a ordem se mantém', folhasDeEtiquetas(n(23))[1], [21, 22])
 
 console.log(`${ok}/${tot} — etiquetas`)
 process.exit(ok === tot ? 0 : 1)

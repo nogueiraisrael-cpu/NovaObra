@@ -15,6 +15,8 @@ import { PRIORIDADES_PEDIDO, CATEGORIAS_MATERIAL, STATUS_PEDIDO } from '../lib/l
 import { hojeISO, formatarData } from '../lib/datas.js'
 import { Carregando, ErroCampo, ErroCarga, Gaveta, Icon, Pill, Stats, Vazio, useToast } from '../components/index.jsx'
 import { VistaEstoque, FormBaixa, HistoricoInsumo } from './estoque.jsx'
+import { FolhaEtiquetas } from './etiquetas.jsx'
+import { useObra } from '../lib/ObraContext.jsx'
 
 const TITULO = {
   'Solicitar': 'Solicitar', 'Em cotação': 'Em cotação', 'Comprado': 'Comprado / a caminho',
@@ -360,7 +362,8 @@ export default function Materiais() {
   const [pedidos, setPedidos] = useState(null) // cópias locais, para o otimista
   const [estoque, setEstoque] = useState(null)
   const [catalogoNovo, setCatalogoNovo] = useState(null) // depois de um material escrito à mão entrar na lista
-  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa'} | {tipo:'insumo', id}
+  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa'} | {tipo:'insumo', id} | {tipo:'etiquetas'}
+  const { obra } = useObra()
   const [gaveta, setGaveta] = useState(null)
   const [vista, setVista] = useState('Pedidos')
   const [verEntregues, setVerEntregues] = useState(false)
@@ -532,7 +535,7 @@ export default function Materiais() {
       {vista === 'Estoque' && (
         <>
           <div className="sec"><h2>Estoque</h2>{baixa}</div>
-          <VistaEstoque linhas={insumos} abrir={(id) => setGaveta({ tipo: 'insumo', id })} />
+          <VistaEstoque linhas={insumos} abrir={(id) => setGaveta({ tipo: 'insumo', id })} imprimir={() => setGaveta({ tipo: 'etiquetas' })} />
         </>
       )}
 
@@ -568,6 +571,7 @@ export default function Materiais() {
           </div>
         ))}
       {gavetas}
+      {gaveta?.tipo === 'etiquetas' && <FolhaEtiquetas linhas={insumos} obraNome={obra?.nome ?? ''} aoFechar={() => setGaveta(null)} />}
     </>
   )
 }
