@@ -636,7 +636,7 @@ button.cron-linha:hover{background:var(--card-2)}
 .etq-lista{display:grid;gap:4px;margin-top:8px;max-height:40vh;overflow:auto}
 .etq-item{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 2px}
 .etq-folhas{display:grid;gap:16px;justify-content:center}
-.etq-folha{width:min(210mm,100%);aspect-ratio:210/297;background:#fff;color:#000;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(7,1fr);page:etiquetas}
+.etq-folha{width:186mm;height:270mm;background:#fff;color:#000;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(7,1fr);page:etiquetas}
 .etq{display:flex;align-items:center;gap:2.5mm;padding:2.5mm 3mm;border:.2mm dashed #bbb;overflow:hidden}
 .etq-qr{flex:none;width:28mm;height:28mm}
 .etq-qr svg{width:100%;height:100%;display:block}
@@ -644,11 +644,13 @@ button.cron-linha:hover{background:var(--card-2)}
 .etq-texto b{font-size:3.6mm;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .etq-texto span{font-size:3.2mm}
 .etq-texto small{font-size:2.6mm;color:#444}
+/* A folha (186×270 mm) cabe numa A4 com a margem padrão de qualquer navegador; a página nomeada só tira a margem onde há suporte. */
 @page etiquetas{size:A4 portrait;margin:0}
 @media print{
   body.etq-aberta #root{display:none !important}
   body.etq-aberta .etq-tela{position:static;overflow:visible;padding:0;background:#fff}
   .etq-folhas{display:block}
-  .etq-folha{width:210mm;height:297mm;aspect-ratio:auto;break-after:page}
+  .etq-folhas{zoom:1 !important}
+  .etq-folha{margin:0 auto;break-after:page}
   .etq-folha:last-child{break-after:auto}
 }

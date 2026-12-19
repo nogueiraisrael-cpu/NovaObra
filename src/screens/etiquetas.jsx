@@ -1,6 +1,6 @@
 // Folha de etiquetas QR do estoque da obra (A4, 3 × 7). Abre por cima da tela, deixa escolher
 // os materiais e imprime. A biblioteca do QR só é baixada quando a folha abre.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { folhasDeEtiquetas, linkDaEtiqueta } from '../lib/etiquetas.js'
 
@@ -13,13 +13,18 @@ async function desenharQr(texto) {
   return qr.createSvgTag({ scalable: true, margin: 0 })
 }
 
-function Etiqueta({ linha, obraNome, site }) {
+function Etiqueta({ linha, obraNome, site, aoPronta }) {
   const [svg, setSvg] = useState(null)
   useEffect(() => {
     let vivo = true
     desenharQr(linkDaEtiqueta(site, linha.id)).then((s) => { if (vivo) setSvg(s) })
     return () => { vivo = false }
   }, [linha.id, site])
+  useEffect(() => {
+    if (!svg) return undefined
+    aoPronta(linha.id, true)
+    return () => aoPronta(linha.id, false)
+  }, [svg, linha.id, aoPronta])
   return (
     <div className="etq">
       <div className="etq-qr" role="img" aria-label={`QR de ${linha.nome}`} dangerouslySetInnerHTML={{ __html: svg ?? '' }} />
@@ -35,16 +40,30 @@ function Etiqueta({ linha, obraNome, site }) {
 export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
   const [marcadas, setMarcadas] = useState(() => new Set(linhas.map((l) => l.id)))
   const site = window.location.origin
+  const [prontas, setProntas] = useState(() => new Set()) // etiquetas cujo QR já foi desenhado
+  const [zoom, setZoom] = useState(1)
+  const fechar = useRef(aoFechar)
+  useEffect(() => { fechar.current = aoFechar })
+  const aoPronta = useMemo(() => (id, sim) => setProntas((p) => { const n = new Set(p); if (sim) n.add(id); else n.delete(id); return n }), [])
   const escolhidas = useMemo(() => linhas.filter((l) => marcadas.has(l.id)), [linhas, marcadas])
   const folhas = useMemo(() => folhasDeEtiquetas(escolhidas), [escolhidas])
 
   // Esconde o app inteiro atrás da folha (também na impressão): só ela sai no papel.
   useEffect(() => {
     document.body.classList.add('etq-aberta')
-    const aoTeclar = (e) => { if (e.key === 'Escape') aoFechar() }
+    const aoTeclar = (e) => { if (e.key === 'Escape') fechar.current() }
     window.addEventListener('keydown', aoTeclar)
     return () => { document.body.classList.remove('etq-aberta'); window.removeEventListener('keydown', aoTeclar) }
-  }, [aoFechar])
+  }, [])
+
+  // A folha tem tamanho de papel (mm); na tela ela encolhe inteira para caber, a impressão não muda.
+  useEffect(() => {
+    const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 32) / (186 * 3.7795)))
+    ajustar()
+    window.addEventListener('resize', ajustar)
+    return () => window.removeEventListener('resize', ajustar)
+  }, [])
+  const prontoParaImprimir = escolhidas.length > 0 && escolhidas.every((l) => prontas.has(l.id))
 
   const alternar = (id) => setMarcadas((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const todas = marcadas.size === linhas.length
@@ -68,16 +87,16 @@ export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
         </div>
         <div className="sheet-actions">
           <button className="btn btn-ghost" onClick={aoFechar}>Fechar</button>
-          <button className="btn btn-primary" disabled={!escolhidas.length} onClick={() => window.print()}>
+          <button className="btn btn-primary" disabled={!prontoParaImprimir} onClick={() => window.print()}>
             Imprimir {escolhidas.length} {escolhidas.length === 1 ? 'etiqueta' : 'etiquetas'}
           </button>
         </div>
       </div>
-      <div className="etq-folhas">
+      <div className="etq-folhas" style={{ zoom }}>
         {!escolhidas.length && <div className="note nao-imprimir">Marque ao menos um material.</div>}
         {folhas.map((folha, i) => (
           <div className="etq-folha" key={i}>
-            {folha.map((l) => <Etiqueta key={l.id} linha={l} obraNome={obraNome} site={site} />)}
+            {folha.map((l) => <Etiqueta key={l.id} linha={l} obraNome={obraNome} site={site} aoPronta={aoPronta} />)}
           </div>
         ))}
       </div>
