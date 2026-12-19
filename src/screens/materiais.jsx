@@ -3,7 +3,7 @@
 // O estoque (sub-aba Estoque) recebe o lote que chega no almoxarifado e dá baixa no que é entregue.
 // Tudo otimista: o cartão (ou o saldo) muda na hora e volta ao que era se o banco recusar.
 import { useEffect, useRef, useState } from 'react'
-import { listarQuadroMateriais, salvarPedido, moverPedido, apagarPedido, registrarBaixa, desfazerBaixa, salvarMinimo, posso, uploadFoto } from '../lib/dados.js'
+import { listarQuadroMateriais, salvarPedido, moverPedido, apagarPedido, registrarBaixa, desfazerBaixa, salvarMinimo, apagarNota, posso, uploadFoto } from '../lib/dados.js'
 import { useDados } from '../lib/useDados.js'
 import {
   proximoStatus, statusAnterior, diasNaColuna, leadTime, estaAtrasado, recebidoComProblema, foiRecebido, contadores, montarQuadro,
@@ -16,6 +16,7 @@ import { hojeISO, formatarData } from '../lib/datas.js'
 import { Carregando, ErroCampo, ErroCarga, Gaveta, Icon, Pill, Stats, Vazio, useToast } from '../components/index.jsx'
 import { VistaEstoque, FormBaixa, HistoricoInsumo } from './estoque.jsx'
 import { FolhaEtiquetas } from './etiquetas.jsx'
+import { FormEntradaNota } from './entradaNota.jsx'
 import { useObra } from '../lib/ObraContext.jsx'
 
 const TITULO = {
@@ -362,7 +363,7 @@ export default function Materiais() {
   const [pedidos, setPedidos] = useState(null) // cópias locais, para o otimista
   const [estoque, setEstoque] = useState(null)
   const [catalogoNovo, setCatalogoNovo] = useState(null) // depois de um material escrito à mão entrar na lista
-  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa'} | {tipo:'insumo', id} | {tipo:'etiquetas'}
+  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa'} | {tipo:'insumo', id} | {tipo:'etiquetas'} | {tipo:'nota'}
   const { obra } = useObra()
   const [gaveta, setGaveta] = useState(null)
   const [vista, setVista] = useState('Pedidos')
@@ -471,6 +472,25 @@ export default function Materiais() {
     toast('Baixa desfeita')
   }
 
+  // A nota já foi gravada pela própria gaveta (ela mostra o erro e fica aberta se falhar).
+  function notaSalva() {
+    setGaveta(null)
+    toast('Entrada com nota salva')
+    atualizarQuieto()
+  }
+
+  // Devolve true se apagou (o histórico então recarrega). Leva todas as entradas da nota.
+  async function apagarUmaNota(m) {
+    const { erro } = await apagarNota(m.nota_id)
+    if (erro) {
+      toast(`Nota não apagada: ${erro}`, 'bad')
+      return false
+    }
+    toast('Nota apagada')
+    atualizarQuieto()
+    return true
+  }
+
   function avancar(p, novo) {
     if (pausa) return
     if (pedeFormulario(novo)) setGaveta({ tipo: 'mover', pedido: p, novo })
@@ -505,7 +525,10 @@ export default function Materiais() {
         {gaveta?.tipo === 'baixa' && <FormBaixa linhas={insumos} frentes={frentes} hoje={hoje} fechar={() => setGaveta(null)} salvar={darBaixa} />}
       </Gaveta>
       <Gaveta aberta={gaveta?.tipo === 'insumo'} fechar={() => setGaveta(null)} rotulo="Histórico do insumo">
-        {gaveta?.tipo === 'insumo' && insumoAberto && <HistoricoInsumo key={insumoAberto.id} linha={insumoAberto} fechar={() => setGaveta(null)} salvarMinimo={mudarMinimo} desfazerBaixa={desfazerUmaBaixa} />}
+        {gaveta?.tipo === 'insumo' && insumoAberto && <HistoricoInsumo key={insumoAberto.id} linha={insumoAberto} fechar={() => setGaveta(null)} salvarMinimo={mudarMinimo} desfazerBaixa={desfazerUmaBaixa} apagarNota={apagarUmaNota} />}
+      </Gaveta>
+      <Gaveta aberta={gaveta?.tipo === 'nota'} fechar={() => setGaveta(null)} rotulo="Entrada com nota">
+        {gaveta?.tipo === 'nota' && <FormEntradaNota catalogo={catalogo} hoje={hoje} fechar={() => setGaveta(null)} salvo={notaSalva} />}
       </Gaveta>
     </>
   )
@@ -534,7 +557,13 @@ export default function Materiais() {
 
       {vista === 'Estoque' && (
         <>
-          <div className="sec"><h2>Estoque</h2>{baixa}</div>
+          <div className="sec">
+            <h2>Estoque</h2>
+            <div className="sec-acoes">
+              {baixa}
+              {posso('estoque.entrada_nota') && <button className="link" onClick={() => setGaveta({ tipo: 'nota' })}>+ Entrada com nota</button>}
+            </div>
+          </div>
           <VistaEstoque linhas={insumos} abrir={(id) => setGaveta({ tipo: 'insumo', id })} imprimir={() => setGaveta({ tipo: 'etiquetas' })} />
         </>
       )}

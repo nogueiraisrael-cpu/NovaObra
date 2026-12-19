@@ -7,6 +7,7 @@ import { useDados } from '../lib/useDados.js'
 import { filtrarEstoque, validarBaixa, lerMinimo, validarMinimo, podeDesfazer } from '../lib/estoque.js'
 import { filtrarQuantidade, formatarQuantidade, quantidadeComUnidade } from '../lib/materiais.js'
 import { formatarData } from '../lib/datas.js'
+import { ehEntradaDeNota, rotuloDaNota } from '../lib/notasEntrada.js'
 import { Carregando, ErroCampo, ErroCarga, Pill, Vazio } from '../components/index.jsx'
 
 const COR_SITUACAO = { 'Crítico': 'bad', 'Ok': 'ok', 'Sem mínimo': 'idle' }
@@ -18,7 +19,7 @@ export function VistaEstoque({ linhas, abrir, imprimir }) {
 
   if (!linhas.length) {
     return <Vazio icone="frente" titulo="Nenhum insumo no estoque desta obra"
-      texto="O estoque começa sozinho: quando um pedido chega no almoxarifado, o material entra aqui." />
+      texto="O estoque começa sozinho quando um pedido chega no almoxarifado, ou lance uma entrada com nota." />
   }
   const visiveis = filtrarEstoque(linhas, { busca, soCriticos })
   return (
@@ -105,9 +106,19 @@ export function FormBaixa({ linhas, frentes, hoje, fechar, salvar }) {
 }
 
 // ---------- histórico de um insumo, e o saldo mínimo dele ----------
-export function HistoricoInsumo({ linha, fechar, salvarMinimo, desfazerBaixa }) {
+export function HistoricoInsumo({ linha, fechar, salvarMinimo, desfazerBaixa, apagarNota }) {
   const hist = useDados(() => obterHistoricoInsumo(linha.id), [linha.id])
   const [confirmar, setConfirmar] = useState(null) // id da baixa que pede confirmação para desfazer
+  const [confirmarNota, setConfirmarNota] = useState(null) // id do movimento cuja nota pede confirmação para apagar
+  const [apagando, setApagando] = useState(false)
+
+  async function apagar(m) {
+    setApagando(true)
+    const apagou = await apagarNota(m)
+    setApagando(false)
+    setConfirmarNota(null)
+    if (apagou) hist.recarregar()
+  }
 
   async function desfazer(m) {
     setConfirmar(null)
@@ -142,8 +153,14 @@ export function HistoricoInsumo({ linha, fechar, salvarMinimo, desfazerBaixa }) 
               <div key={m.id}>
                 <div className="linha-dia">
                   <span>
-                    {formatarData(m.data)} · {m.tipo}{m.origem === 'Pedido' ? ' do pedido' : ' manual'}
+                    {formatarData(m.data)} · {m.tipo}{ehEntradaDeNota(m) ? ` · ${rotuloDaNota(m.nota)}` : m.origem === 'Pedido' ? ' do pedido' : ' manual'}
                     {m.frente && <span className="t-muted"> · {m.frente}</span>}
+                    {ehEntradaDeNota(m) && m.nota?.foto_url && (
+                      <a className="link-insumo" style={{ marginLeft: 8 }} href={m.nota.foto_url} target="_blank" rel="noopener noreferrer">Ver nota</a>
+                    )}
+                    {ehEntradaDeNota(m) && posso('estoque.apagar_nota') && confirmarNota !== m.id && (
+                      <button className="link-insumo" style={{ marginLeft: 8 }} onClick={() => setConfirmarNota(m.id)}>Apagar nota</button>
+                    )}
                     {podeDesfazer(m) && posso('estoque.apagar_movimento') && confirmar !== m.id && (
                       <button className="link-insumo" style={{ marginLeft: 8 }} onClick={() => setConfirmar(m.id)}>Desfazer</button>
                     )}
@@ -152,6 +169,15 @@ export function HistoricoInsumo({ linha, fechar, salvarMinimo, desfazerBaixa }) 
                     {m.tipo === 'Entrada' ? '+' : '−'}{quantidadeComUnidade(m.quantidade, linha.unidade)}
                   </b>
                 </div>
+                {confirmarNota === m.id && (
+                  <div className="banner warn" style={{ marginTop: 4 }}>
+                    Apagar esta nota? Todas as entradas dela saem do estoque (de todos os materiais da nota) e o arquivo da nota é apagado. Não tem volta.
+                    <div className="sheet-actions" style={{ marginTop: 10 }}>
+                      <button className="btn btn-ghost" disabled={apagando} onClick={() => setConfirmarNota(null)}>Não</button>
+                      <button className="btn btn-danger" disabled={apagando} onClick={() => apagar(m)}>{apagando ? 'Apagando…' : 'Sim, apagar'}</button>
+                    </div>
+                  </div>
+                )}
                 {confirmar === m.id && (
                   <div className="banner warn" style={{ marginTop: 4 }}>
                     Desfazer esta baixa? O material volta para o saldo.

@@ -129,18 +129,23 @@ export function decidirMaterialEscrito(existente, { unidade }) {
   return { usar: existente }
 }
 
+// Material escrito à mão (nome, unidade, categoria): { campo: mensagem }. Vale para o pedido e a nota.
+export function validarMaterialEscrito({ material_nome, unidade, categoria }) {
+  const erros = {}
+  const nome = limparNomeMaterial(material_nome)
+  if (!nome) erros.material_nome = 'Escreva o nome do material.'
+  else if (nome.length > 80) erros.material_nome = 'Nome muito longo (até 80 letras).'
+  if (!unidade?.trim()) erros.unidade = 'Informe a unidade (ex.: saco, m³, un).'
+  else if (unidade.trim().length > 20) erros.unidade = 'Unidade muito longa (até 20 letras).'
+  if (!CATEGORIAS_MATERIAL.includes(categoria)) erros.categoria = 'Escolha a categoria.'
+  return erros
+}
+
 // Novo pedido: devolve { campo: mensagem } para cada campo com problema ({} = pode gravar).
 // Com `manual`, o material vem escrito (nome, unidade, categoria) em vez de escolhido na lista.
 export function validarNovoPedido({ manual, material_id, material_nome, unidade, categoria, quantidade, frente, prioridade }) {
-  const erros = {}
-  if (manual) {
-    const nome = limparNomeMaterial(material_nome)
-    if (!nome) erros.material_nome = 'Escreva o nome do material.'
-    else if (nome.length > 80) erros.material_nome = 'Nome muito longo (até 80 letras).'
-    if (!unidade?.trim()) erros.unidade = 'Informe a unidade (ex.: saco, m³, un).'
-    else if (unidade.trim().length > 20) erros.unidade = 'Unidade muito longa (até 20 letras).'
-    if (!CATEGORIAS_MATERIAL.includes(categoria)) erros.categoria = 'Escolha a categoria.'
-  } else if (!material_id) erros.material_id = 'Escolha o material.'
+  const erros = manual ? validarMaterialEscrito({ material_nome, unidade, categoria }) : {}
+  if (!manual && !material_id) erros.material_id = 'Escolha o material.'
   if (quantidade === '' || quantidade == null) erros.quantidade = 'Informe a quantidade.'
   else if (lerQuantidade(quantidade) === null) erros.quantidade = 'Quantidade tem que ser um número maior que zero.'
   if (!frente?.trim()) erros.frente = 'Informe a frente onde o material vai ser usado.'
