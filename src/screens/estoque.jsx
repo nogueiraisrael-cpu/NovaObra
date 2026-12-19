@@ -54,10 +54,12 @@ export function VistaEstoque({ linhas, abrir, imprimir }) {
 }
 
 // ---------- baixa manual: insumo, quantidade, frente e data ----------
-export function FormBaixa({ linhas, frentes, hoje, fechar, salvar }) {
-  const [f, setF] = useState({ insumo_id: '', quantidade: '', frente: '', data: hoje })
+// `insumoInicial`: o material já vem escolhido (lido pela etiqueta QR).
+export function FormBaixa({ linhas, frentes, hoje, fechar, salvar, insumoInicial = '' }) {
+  const [f, setF] = useState({ insumo_id: insumoInicial, quantidade: '', frente: '', data: hoje })
   const [tocados, setTocados] = useState({})
   const [tentou, setTentou] = useState(false)
+  const [enviou, setEnviou] = useState(false) // toque duplo não grava duas baixas
   const linha = linhas.find((l) => l.id === f.insumo_id)
   const erros = validarBaixa(f, linha, hoje)
   const mostrar = (campo) => (tentou || tocados[campo]) && erros[campo]
@@ -65,7 +67,8 @@ export function FormBaixa({ linhas, frentes, hoje, fechar, salvar }) {
 
   function enviar() {
     setTentou(true)
-    if (Object.keys(erros).length) return
+    if (enviou || Object.keys(erros).length) return
+    setEnviou(true)
     salvar(f)
   }
 
@@ -84,6 +87,7 @@ export function FormBaixa({ linhas, frentes, hoje, fechar, salvar }) {
         ))}
       </select>
       <ErroCampo erro={mostrar('insumo_id')} />
+      {linha && <div className="hint">Saldo: <b>{quantidadeComUnidade(linha.saldo, linha.unidade)}</b></div>}
       <label className="label" htmlFor="bx-qtd">Quantidade{linha ? ` (${linha.unidade})` : ''}</label>
       <input id="bx-qtd" className="field" inputMode="decimal" autoComplete="off" placeholder="Ex.: 10"
         value={f.quantidade} onChange={(e) => { setF({ ...f, quantidade: filtrarQuantidade(e.target.value) }); tocar('quantidade') }} onBlur={() => tocar('quantidade')} />
@@ -99,7 +103,7 @@ export function FormBaixa({ linhas, frentes, hoje, fechar, salvar }) {
       <ErroCampo erro={mostrar('data')} />
       <div className="sheet-actions">
         <button className="btn btn-ghost" onClick={fechar}>Cancelar</button>
-        <button className="btn btn-primary" onClick={enviar}>Dar baixa</button>
+        <button className="btn btn-primary" disabled={enviou} onClick={enviar}>{enviou ? 'Dando baixa…' : 'Dar baixa'}</button>
       </div>
     </>
   )

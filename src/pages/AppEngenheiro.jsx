@@ -1,9 +1,10 @@
 // Shell da equipe (Engenheiro e Gerente): menu (barra inferior no celular, lateral no computador),
 // seletor de obra fixo no topo e o roteamento por estado.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useObra } from '../lib/ObraContext.jsx'
 import { posso, possoAbrir, textosDasObras } from '../lib/dados.js'
 import { NOME_PERFIL } from '../lib/listas.js'
+import { enderecoSemEtiqueta, lerEtiqueta } from '../lib/etiquetas.js'
 import { Icon, MenuConta, SeletorObra, Vazio } from '../components/index.jsx'
 import Obras from '../screens/obras.jsx'
 import Obra from '../screens/obra.jsx'
@@ -28,9 +29,19 @@ const PRECISAM_DE_OBRA = ['obra', 'ocorrencias', 'equipamentos', 'pessoas', 'pre
 
 export default function AppEngenheiro({ perfil, aoSair }) {
   const { obraId, restaurada, trocarObra } = useObra()
+  // Aberto pelo link da etiqueta (câmera do celular, `?etiqueta=`): já com login e obras
+  // carregadas, vai para o Estoque da obra aberta, que decide igual ao leitor do app.
   // Voltou numa obra guardada → abre direto nela. Primeira vez → o comparativo.
-  const [route, setRoute] = useState(() => ({ screen: restaurada && obraId ? 'obra' : 'obras', params: {} }))
+  const [route, setRoute] = useState(() => {
+    const insumoId = lerEtiqueta(window.location.search)
+    if (insumoId && obraId && posso('estoque.baixa_manual')) return { screen: 'obra', params: { aba: 'Materiais', etiqueta: { insumoId, obraId } } }
+    return { screen: restaurada && obraId ? 'obra' : 'obras', params: {} }
+  })
   const goto = (screen, params = {}) => { setRoute({ screen, params }); window.scrollTo(0, 0) }
+  // O id lido sai do endereço (F5 não repete a baixa); ele nunca vai para o aparelho.
+  useEffect(() => {
+    if (lerEtiqueta(window.location.search)) window.history.replaceState(window.history.state, '', enderecoSemEtiqueta(window.location.href))
+  }, [])
 
   // Trocar de obra: a camada de dados já aponta para a nova, os parâmetros da
   // tela (passo, aba) zeram, e o `key={obraId}` abaixo remonta tudo do zero.

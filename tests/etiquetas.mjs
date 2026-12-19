@@ -1,5 +1,5 @@
 // Etiqueta QR: o link que vai no QR, a leitura dele e para onde a leitura leva.
-import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta, folhasDeEtiquetas } from '../src/lib/etiquetas.js'
+import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta, folhasDeEtiquetas, enderecoSemEtiqueta, fraseDaCamera, etiquetaPendenteDaObra } from '../src/lib/etiquetas.js'
 
 let ok = 0
 let tot = 0
@@ -37,6 +37,30 @@ conferir('21 cabem numa folha', folhasDeEtiquetas(n(21)).map((f) => f.length), [
 conferir('22 viram duas folhas', folhasDeEtiquetas(n(22)).map((f) => f.length), [21, 1])
 conferir('50 viram 21+21+8', folhasDeEtiquetas(n(50)).map((f) => f.length), [21, 21, 8])
 conferir('a ordem se mantém', folhasDeEtiquetas(n(23))[1], [21, 22])
+
+// O app aberto pelo link: o endereço perde só o ?etiqueta=, o resto fica.
+conferir('tira o parâmetro sozinho', enderecoSemEtiqueta(`https://x.app/?etiqueta=${U1}`), 'https://x.app/')
+conferir('tira e mantém os outros', enderecoSemEtiqueta(`https://x.app/?a=1&etiqueta=${U1}&b=2#topo`), 'https://x.app/?a=1&b=2#topo')
+conferir('sem o parâmetro fica igual', enderecoSemEtiqueta('http://localhost:5173/obra?a=1'), 'http://localhost:5173/obra?a=1')
+conferir('caminho preservado', enderecoSemEtiqueta(`http://localhost:5173/app/?etiqueta=${U1}`), 'http://localhost:5173/app/')
+
+// Câmera que não abre: a frase diz o que fazer.
+const temTexto = (s, pedaco) => typeof s === 'string' && s.includes(pedaco)
+conferir('permissão negada diz como liberar', temTexto(fraseDaCamera({ name: 'NotAllowedError' }), 'cadeado'), true)
+conferir('segurança do navegador = permissão', fraseDaCamera({ name: 'SecurityError' }), fraseDaCamera({ name: 'NotAllowedError' }))
+conferir('sem câmera', temTexto(fraseDaCamera({ name: 'NotFoundError' }), 'Não achamos câmera'), true)
+conferir('câmera traseira inexistente = sem câmera', fraseDaCamera({ name: 'OverconstrainedError' }), fraseDaCamera({ name: 'NotFoundError' }))
+conferir('câmera ocupada', temTexto(fraseDaCamera({ name: 'NotReadableError' }), 'outro app'), true)
+conferir('navegador sem suporte', temTexto(fraseDaCamera({ name: 'SemSuporte' }), 'https'), true)
+conferir('erro qualquer tem frase', temTexto(fraseDaCamera(new Error('x')), 'câmera'), true)
+conferir('sem erro nenhum tem frase', temTexto(fraseDaCamera(null), 'câmera'), true)
+
+// Etiqueta à espera de abrir (link do app, ou "Trocar para" que remonta a tela): só vale na obra
+// para onde ela foi mandada.
+conferir('pendente desta obra', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o1' }, 'o1'), U1)
+conferir('pendente de outra obra não abre', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o2' }, 'o1'), null)
+conferir('nada pendente', etiquetaPendenteDaObra(undefined, 'o1'), null)
+conferir('sem obra aberta', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o1' }, null), null)
 
 console.log(`${ok}/${tot} — etiquetas`)
 process.exit(ok === tot ? 0 : 1)

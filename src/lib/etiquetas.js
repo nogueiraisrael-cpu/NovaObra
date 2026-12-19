@@ -23,6 +23,32 @@ export function destinoDaEtiqueta(insumoId, { insumosDaObra, obraDoInsumo }) {
   return { tipo: 'desconhecida' }
 }
 
+// Etiqueta à espera de abrir quando o Estoque monta (veio do link, ou do "Trocar para <obra>",
+// que remonta a tela inteira): `{ insumoId, obraId }`. Só abre na obra para onde foi mandada.
+export const etiquetaPendenteDaObra = (pendente, obraId) =>
+  (pendente && obraId && pendente.obraId === obraId ? pendente.insumoId : null)
+
+// O app aberto pela câmera do celular (link da etiqueta): depois de ler, o endereço perde só o
+// `?etiqueta=` (F5 não repete a leitura); outros parâmetros e o `#` ficam.
+export function enderecoSemEtiqueta(href) {
+  const url = new URL(href)
+  url.searchParams.delete('etiqueta')
+  return url.toString()
+}
+
+// A câmera não abriu: o que dizer. `SemSuporte` é o nome que a tela dá quando o navegador nem
+// oferece câmera (endereço sem https, navegador antigo).
+const FRASE_CAMERA = {
+  NotAllowedError: 'A câmera está bloqueada para este site. Toque no cadeado ao lado do endereço, libere a Câmera e toque em Ler etiqueta de novo.',
+  NotFoundError: 'Não achamos câmera neste aparelho.',
+  NotReadableError: 'A câmera está em uso por outro app. Feche o outro app e tente de novo.',
+  SemSuporte: 'Este navegador não abre a câmera aqui. Abra o app pelo endereço com https, no Chrome ou no Safari.',
+}
+FRASE_CAMERA.SecurityError = FRASE_CAMERA.NotAllowedError
+FRASE_CAMERA.OverconstrainedError = FRASE_CAMERA.NotFoundError
+
+export const fraseDaCamera = (erro) => FRASE_CAMERA[erro?.name] ?? 'Não deu para abrir a câmera. Feche e tente de novo.'
+
 // A folha A4 leva 3 colunas × 7 linhas. Quebra a lista em folhas desse tamanho.
 export const ETIQUETAS_POR_FOLHA = 21
 

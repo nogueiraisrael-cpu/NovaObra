@@ -3,7 +3,7 @@
 // O estoque (sub-aba Estoque) recebe o lote que chega no almoxarifado e dá baixa no que é entregue.
 // Tudo otimista: o cartão (ou o saldo) muda na hora e volta ao que era se o banco recusar.
 import { useEffect, useRef, useState } from 'react'
-import { listarQuadroMateriais, salvarPedido, moverPedido, apagarPedido, registrarBaixa, desfazerBaixa, salvarMinimo, apagarNota, posso, uploadFoto } from '../lib/dados.js'
+import { listarQuadroMateriais, salvarPedido, moverPedido, apagarPedido, registrarBaixa, desfazerBaixa, salvarMinimo, apagarNota, localizarEtiqueta, posso, uploadFoto } from '../lib/dados.js'
 import { useDados } from '../lib/useDados.js'
 import {
   proximoStatus, statusAnterior, diasNaColuna, leadTime, estaAtrasado, recebidoComProblema, foiRecebido, contadores, montarQuadro,
@@ -17,6 +17,8 @@ import { Carregando, ErroCampo, ErroCarga, Gaveta, Icon, Pill, Stats, Vazio, use
 import { VistaEstoque, FormBaixa, HistoricoInsumo } from './estoque.jsx'
 import { FolhaEtiquetas } from './etiquetas.jsx'
 import { FormEntradaNota } from './entradaNota.jsx'
+import { LeitorEtiqueta, ResultadoEtiqueta } from './lerEtiqueta.jsx'
+import { lerEtiqueta, destinoDaEtiqueta, etiquetaPendenteDaObra } from '../lib/etiquetas.js'
 import { useObra } from '../lib/ObraContext.jsx'
 
 const TITULO = {
@@ -357,16 +359,20 @@ function Cartao({ p, hoje, pausa, avancar, abrir }) {
   )
 }
 
-export default function Materiais() {
+// `etiqueta`: { insumoId, obraId } à espera de abrir (link do QR, ou "Trocar para" de outra obra);
+// `mandarEtiqueta` guarda outra (ou nenhuma) no endereço da tela, que sobrevive à troca de obra.
+export default function Materiais({ etiqueta, mandarEtiqueta }) {
   const toast = useToast()
   const quadro = useDados(listarQuadroMateriais)
   const [pedidos, setPedidos] = useState(null) // cópias locais, para o otimista
   const [estoque, setEstoque] = useState(null)
   const [catalogoNovo, setCatalogoNovo] = useState(null) // depois de um material escrito à mão entrar na lista
-  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa'} | {tipo:'insumo', id} | {tipo:'etiquetas'} | {tipo:'nota'}
-  const { obra } = useObra()
+  // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa', insumoId?} | {tipo:'insumo', id}
+  // | {tipo:'etiquetas'} | {tipo:'nota'} | {tipo:'ler'} | {tipo:'etiqueta', estado, insumoId}
+  const { obra, obraId, trocarObra } = useObra()
+  const pendente = etiquetaPendenteDaObra(etiqueta, obraId)
   const [gaveta, setGaveta] = useState(null)
-  const [vista, setVista] = useState('Pedidos')
+  const [vista, setVista] = useState(pendente ? 'Estoque' : 'Pedidos')
   const [verEntregues, setVerEntregues] = useState(false)
   // Ao mover, o cartão sai da coluna na hora e o de baixo sobe para o mesmo lugar: sem esta
   // pausa, o segundo toque de um toque duplo avançaria o pedido de baixo.
@@ -374,6 +380,13 @@ export default function Materiais() {
   // A gaveta da nota está subindo o arquivo ou gravando: fundo, Esc e Cancelar não a fecham.
   const [notaOcupada, setNotaOcupada] = useState(false)
   const hoje = hojeISO()
+
+  // Etiqueta à espera: abre assim que o estoque chega, uma vez só (sai do endereço na hora).
+  useEffect(() => {
+    if (!quadro.data || !etiqueta) return
+    mandarEtiqueta(undefined)
+    if (pendente) abrirEtiqueta(pendente, quadro.data.estoque)
+  }, [quadro.data])
 
   // "Tentar de novo" da tela de erro: busca tudo de novo.
   async function recarregar() {
@@ -498,6 +511,26 @@ export default function Materiais() {
     if (!notaOcupada) setGaveta(null)
   }
 
+  // Etiqueta lida (texto do QR, ou o id do link): a lib decide entre a baixa aqui, o aviso de
+  // outra obra e "não reconhecida". Só procura fora desta obra se o material não é daqui.
+  async function abrirEtiqueta(texto, lista) {
+    const id = lerEtiqueta(texto)
+    if (!id) return setGaveta({ tipo: 'etiqueta', estado: { tipo: 'desconhecida' } })
+    if (destinoDaEtiqueta(id, { insumosDaObra: lista, obraDoInsumo: null }).tipo === 'baixa') return setGaveta({ tipo: 'baixa', insumoId: id })
+    setGaveta({ tipo: 'etiqueta', estado: { procurando: true }, insumoId: id })
+    const { data, erro } = await localizarEtiqueta(id)
+    const estado = erro ? { erro } : destinoDaEtiqueta(id, { insumosDaObra: lista, obraDoInsumo: data.obra })
+    // Fechou enquanto procurava: não reabre.
+    setGaveta((g) => (g?.tipo === 'etiqueta' && g.insumoId === id && g.estado.procurando ? { ...g, estado } : g))
+  }
+
+  // A tela inteira remonta na outra obra; a etiqueta vai junto no endereço e abre a baixa lá.
+  function trocarParaEtiqueta(novaObraId) {
+    const insumoId = gaveta.insumoId
+    trocarObra(novaObraId)
+    mandarEtiqueta({ insumoId, obraId: novaObraId })
+  }
+
   function avancar(p, novo) {
     if (pausa) return
     if (pedeFormulario(novo)) setGaveta({ tipo: 'mover', pedido: p, novo })
@@ -529,7 +562,14 @@ export default function Materiais() {
           voltar={() => mover(gaveta.pedido, statusAnterior(gaveta.pedido.status))} excluir={() => excluir(gaveta.pedido)} />}
       </Gaveta>
       <Gaveta aberta={gaveta?.tipo === 'baixa'} fechar={() => setGaveta(null)} rotulo="Baixa de estoque">
-        {gaveta?.tipo === 'baixa' && <FormBaixa linhas={insumos} frentes={frentes} hoje={hoje} fechar={() => setGaveta(null)} salvar={darBaixa} />}
+        {gaveta?.tipo === 'baixa' && <FormBaixa linhas={insumos} frentes={frentes} hoje={hoje} fechar={() => setGaveta(null)} salvar={darBaixa} insumoInicial={gaveta.insumoId} />}
+      </Gaveta>
+      <Gaveta aberta={gaveta?.tipo === 'ler'} fechar={() => setGaveta(null)} rotulo="Ler etiqueta">
+        {gaveta?.tipo === 'ler' && <LeitorEtiqueta aoLer={(texto) => abrirEtiqueta(texto, insumos)} fechar={() => setGaveta(null)} escolherNaLista={() => setGaveta({ tipo: 'baixa' })} />}
+      </Gaveta>
+      <Gaveta aberta={gaveta?.tipo === 'etiqueta'} fechar={() => setGaveta(null)} rotulo="Etiqueta lida">
+        {gaveta?.tipo === 'etiqueta' && <ResultadoEtiqueta estado={gaveta.estado} trocarObra={trocarParaEtiqueta}
+          lerDeNovo={() => setGaveta({ tipo: 'ler' })} fechar={() => setGaveta(null)} />}
       </Gaveta>
       <Gaveta aberta={gaveta?.tipo === 'insumo'} fechar={() => setGaveta(null)} rotulo="Histórico do insumo">
         {gaveta?.tipo === 'insumo' && insumoAberto && <HistoricoInsumo key={insumoAberto.id} linha={insumoAberto} fechar={() => setGaveta(null)} salvarMinimo={mudarMinimo} desfazerBaixa={desfazerUmaBaixa} apagarNota={apagarUmaNota} />}
@@ -568,6 +608,7 @@ export default function Materiais() {
             <h2>Estoque</h2>
             <div className="sec-acoes">
               {baixa}
+              {posso('estoque.baixa_manual') && <button className="link" onClick={() => setGaveta({ tipo: 'ler' })}>Ler etiqueta</button>}
               {posso('estoque.entrada_nota') && <button className="link" onClick={() => setGaveta({ tipo: 'nota' })}>+ Entrada com nota</button>}
             </div>
           </div>

@@ -374,6 +374,7 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 .tabela-estoque td:nth-child(2),.tabela-estoque td:nth-child(3){white-space:nowrap}
 .link-insumo{min-height:44px;text-align:left;font-weight:700;color:var(--accent-text);font-size:15px}
 .minimo-linha{display:grid;grid-template-columns:1fr auto;gap:8px}
+.leitor-video{display:block;width:100%;aspect-ratio:1;max-height:60vh;object-fit:cover;background:#000;border-radius:var(--radius);margin-top:12px}
 
 /* ---------- planejamento: EAP ---------- */
 .eap{background:var(--card);border-radius:var(--radius);overflow:hidden}
