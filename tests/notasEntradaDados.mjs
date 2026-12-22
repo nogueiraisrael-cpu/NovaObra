@@ -72,6 +72,56 @@ memoria.inserir = inserirOriginal
 conferir('linhas que falham devolvem frase', falhou.erro, 'Não foi possível salvar. Verifique a internet e tente de novo.')
 conferir('e o cabeçalho some', (await memoria.ler('notas_entrada', {})).length, notasAntes)
 
+// ── A resposta se perde: salvar de novo não faz uma segunda nota ─────────────────────────────
+const semResposta = () => new Error('Failed to fetch')
+const apagarOriginal = memoria.apagar
+// Roda `fn` com o INSERT das linhas dando erro (`gravou`: o banco gravou, só a resposta se perdeu)
+// e com o desfazer do cabeçalho falhando: sem internet, ou recusado pela regra do banco (0 linhas).
+async function comQueda({ gravou, recusado = false }, fn) {
+  memoria.inserir = async (tabela, linhas) => {
+    if (tabela !== 'movimentos_estoque') return inserirOriginal.call(memoria, tabela, linhas)
+    if (gravou) await inserirOriginal.call(memoria, tabela, linhas)
+    throw semResposta()
+  }
+  memoria.apagar = async (tabela, filtros) => {
+    if (tabela !== 'notas_entrada') return apagarOriginal.call(memoria, tabela, filtros)
+    if (recusado) return []
+    throw semResposta()
+  }
+  try { return await fn() } finally { Object.assign(memoria, { inserir: inserirOriginal, apagar: apagarOriginal }) }
+}
+const notasDaFoto = (f) => memoria.ler('notas_entrada', { foto: f.foto })
+const linhasDaFoto = async (f) => memoria.ler('movimentos_estoque', { nota_id: (await notasDaFoto(f)).map((n) => n.id) })
+const materiaisAntesDaQueda = (await memoria.ler('materiais', {})).length
+
+for (const recusado of [false, true]) {
+  const caso = recusado ? 'desfazer recusado pelo banco' : 'desfazer sem internet'
+  const saldo = await saldoDe('Brita')
+  const perdida = nota(SERRA, [{ material_id: 'mat-brita', quantidade: '7' }])
+  const queda = await comQueda({ gravou: true, recusado }, () => dados.lancarNota(perdida))
+  conferir(`linhas gravadas, resposta perdida (${caso}): a tela recebe erro`, Boolean(queda.erro), true)
+  // Quem tenta de novo pode ter mexido nas linhas: nada é gravado, nem o material escrito à mão.
+  const repetida = await dados.lancarNota({ ...perdida, linhas: [...perdida.linhas, { ...novo, material_nome: `Nunca gravado ${recusado}` }] })
+  conferir(`salvar de novo diz que já estava salva (${caso})`, [repetida.erro, repetida.data?.ja_estava_salva], [null, true])
+  conferir(`uma nota, uma linha, saldo somado uma vez (${caso})`, [(await notasDaFoto(perdida)).length, (await linhasDaFoto(perdida)).length, await saldoDe('Brita')], [1, 1, saldo + 7])
+}
+conferir('nenhum material entrou na lista na nova tentativa', (await memoria.ler('materiais', {})).length, materiaisAntesDaQueda)
+
+const saldoVazia = await saldoDe('Brita')
+const vazia = nota(SERRA, [{ material_id: 'mat-brita', quantidade: '3' }])
+await comQueda({ gravou: false }, () => dados.lancarNota(vazia))
+conferir('sobrou o cabeçalho sem linhas', [(await notasDaFoto(vazia)).length, (await linhasDaFoto(vazia)).length], [1, 0])
+const completa = await dados.lancarNota({ ...vazia, numero: '9999' })
+conferir('salvar de novo grava a nota de verdade', [completa.erro, completa.data?.ja_estava_salva], [null, undefined])
+conferir('uma nota só, com os campos corrigidos e as linhas', [(await notasDaFoto(vazia)).map((n) => n.numero), (await linhasDaFoto(vazia)).length, await saldoDe('Brita')], [['9999'], 1, saldoVazia + 3])
+const outraFoto = await dados.lancarNota({ ...vazia, foto: foto(SERRA) })
+conferir('outra foto é outra nota', [outraFoto.erro, outraFoto.data?.ja_estava_salva, outraFoto.data?.id !== completa.data.id, await saldoDe('Brita')], [null, undefined, true, saldoVazia + 6])
+
+// Duas notas antigas com o mesmo arquivo: apagar uma não leva o arquivo da outra.
+const [gemea] = await memoria.inserir('notas_entrada', [{ obra_id: SERRA, data: HOJE, foto: vazia.foto, fornecedor: null, numero: null }])
+conferir('apagar a repetida guarda o arquivo', [(await dados.apagarNota(gemea.id)).erro, memoria.arquivosApagados.includes(vazia.foto)], [null, false])
+conferir('apagar a última leva o arquivo', [(await dados.apagarNota(completa.data.id)).erro, memoria.arquivosApagados.includes(vazia.foto)], [null, true])
+
 // ── Histórico traz a nota; o Engenheiro vê o endereço da foto ──────────────────────────────
 const hist = (await dados.obterHistoricoInsumo('ins-brita')).data
 const daNota = hist.find((m) => m.nota_id === r.data.id)

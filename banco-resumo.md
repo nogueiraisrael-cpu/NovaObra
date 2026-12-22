@@ -15,7 +15,7 @@ grava só nas obras liberadas para ele em `membros`; não vê Medições; não a
 funcionário, equipamento, material do catálogo nem baixa manual de estoque, nota de entrada (só a vazia que ele lançou) nem linha de nota; apaga pedido só em "Solicitar".
 Funcionários e equipamentos ele vê todos (só nome e função), porque o efetivo do dia mostra quem veio de outra
 obra, mas só muda os das obras dele e os sem obra. Nem o Engenheiro apaga diário fechado ou com fotos. O **Cliente** (v1.1) só vê as obras dele, nenhum lançamento ainda. O teste
-`supabase/testes/permissoes.sql` confere 116 casos (último resultado: 116 de 116, em 18/12/2026). A trava "presente em duas obras" do
+`supabase/testes/permissoes.sql` confere 132 casos (último resultado: 132 de 132, em 18/12/2026). A trava "presente em duas obras" do
 gerente lê as outras obras pela função `efetivo_do_dia` (só quem está em qual obra no dia).
 
 ## O que ainda falta

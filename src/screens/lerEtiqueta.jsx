@@ -126,6 +126,12 @@ export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista, temSaldo }) {
 // Depois da leitura, quando ela não leva direto à baixa desta obra.
 // `estado`: { procurando } | { erro } | { tipo: 'outra_obra', obra } | { tipo: 'desconhecida' }.
 export function ResultadoEtiqueta({ estado, trocarObra, lerDeNovo, fechar }) {
+  const [trocando, setTrocando] = useState(false)
+  // Trocar pode precisar buscar a lista de obras antes: o botão fica desligado enquanto isso.
+  async function trocar() {
+    setTrocando(true)
+    try { await trocarObra(estado.obra.id) } finally { setTrocando(false) }
+  }
   let corpo
   if (estado.procurando) corpo = <div className="note">Procurando o material…</div>
   else if (estado.erro) corpo = <div className="banner warn">Não deu para conferir a etiqueta: {estado.erro}</div>
@@ -140,7 +146,7 @@ export function ResultadoEtiqueta({ estado, trocarObra, lerDeNovo, fechar }) {
       <div className="sheet-actions">
         <button className="btn btn-ghost" onClick={fechar}>Fechar</button>
         {estado.tipo === 'outra_obra'
-          ? <button className="btn btn-primary" onClick={() => trocarObra(estado.obra.id)}>Trocar para {estado.obra.nome}</button>
+          ? <button className="btn btn-primary" disabled={trocando} onClick={trocar}>{trocando ? 'Trocando…' : `Trocar para ${estado.obra.nome}`}</button>
           : <button className="btn btn-primary" disabled={estado.procurando} onClick={lerDeNovo}>Ler de novo</button>}
       </div>
     </>

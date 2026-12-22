@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { folhasDeEtiquetas, linkDaEtiqueta } from '../lib/etiquetas.js'
 
+// Quantos pixels de tela o navegador dá a 1 mm (no CSS, 1 polegada = 96 px = 25,4 mm).
+const PX_POR_MM = 96 / 25.4
+
 // Nível M (corrige até ~15% de dano): aguenta etiqueta suja de obra sem encher o QR de quadradinhos.
 async function desenharQr(texto) {
   const { default: qrcode } = await import('qrcode-generator')
@@ -13,13 +16,16 @@ async function desenharQr(texto) {
   return qr.createSvgTag({ scalable: true, margin: 0 })
 }
 
-function Etiqueta({ linha, obraNome, site, aoPronta }) {
+function Etiqueta({ linha, obraNome, site, aoPronta, aoFalhar }) {
   const [svg, setSvg] = useState(null)
   useEffect(() => {
     let vivo = true
-    desenharQr(linkDaEtiqueta(site, linha.id)).then((s) => { if (vivo) setSvg(s) })
+    desenharQr(linkDaEtiqueta(site, linha.id)).then((s) => { if (vivo) setSvg(s) }).catch((e) => {
+      console.error('[etiquetas] QR não desenhado', e)
+      if (vivo) aoFalhar(true)
+    })
     return () => { vivo = false }
-  }, [linha.id, site])
+  }, [linha.id, site, aoFalhar])
   useEffect(() => {
     if (!svg) return undefined
     aoPronta(linha.id, true)
@@ -41,6 +47,7 @@ export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
   const [marcadas, setMarcadas] = useState(() => new Set(linhas.map((l) => l.id)))
   const site = window.location.origin
   const [prontas, setProntas] = useState(() => new Set()) // etiquetas cujo QR já foi desenhado
+  const [falhou, setFalhou] = useState(false) // a biblioteca do QR não baixou
   const [zoom, setZoom] = useState(1)
   const fechar = useRef(aoFechar)
   useEffect(() => { fechar.current = aoFechar })
@@ -58,7 +65,7 @@ export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
 
   // A folha tem tamanho de papel (mm); na tela ela encolhe inteira para caber, a impressão não muda.
   useEffect(() => {
-    const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 32) / (186 * 3.7795)))
+    const ajustar = () => setZoom(Math.min(1, (window.innerWidth - 32) / (186 * PX_POR_MM)))
     ajustar()
     window.addEventListener('resize', ajustar)
     return () => window.removeEventListener('resize', ajustar)
@@ -85,6 +92,9 @@ export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
             </label>
           ))}
         </div>
+        {falhou && escolhidas.length > 0 && !prontoParaImprimir && (
+          <div className="banner bad" style={{ marginTop: 12 }}>Não deu para desenhar as etiquetas. Confira a internet, feche e toque em Imprimir etiquetas de novo.</div>
+        )}
         <div className="sheet-actions">
           <button className="btn btn-ghost" onClick={aoFechar}>Fechar</button>
           <button className="btn btn-primary" disabled={!prontoParaImprimir} onClick={() => window.print()}>
@@ -96,7 +106,7 @@ export function FolhaEtiquetas({ linhas, obraNome, aoFechar }) {
         {!escolhidas.length && <div className="note nao-imprimir">Marque ao menos um material.</div>}
         {folhas.map((folha, i) => (
           <div className="etq-folha" key={i}>
-            {folha.map((l) => <Etiqueta key={l.id} linha={l} obraNome={obraNome} site={site} aoPronta={aoPronta} />)}
+            {folha.map((l) => <Etiqueta key={l.id} linha={l} obraNome={obraNome} site={site} aoPronta={aoPronta} aoFalhar={setFalhou} />)}
           </div>
         ))}
       </div>

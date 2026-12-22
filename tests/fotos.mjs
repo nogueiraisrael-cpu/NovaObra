@@ -1,5 +1,5 @@
 // Fotos no Storage: o caminho que o banco confere e as frases de envio que falhou.
-import { caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from '../src/lib/fotos.js'
+import { caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, comoPdf, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from '../src/lib/fotos.js'
 
 let ok = 0
 let tot = 0
@@ -61,6 +61,11 @@ conferir('PDF sem tipo (alguns Android) pelo nome', ehPdf({ type: '', name: 'DAN
 conferir('sem tipo e sem .pdf não é PDF', ehPdf({ type: '', name: 'nota.txt' }), false)
 conferir('tipo de outra coisa com nome .pdf não é PDF', ehPdf({ type: 'text/plain', name: 'nota.pdf' }), false)
 conferir('sem arquivo não é PDF', ehPdf(null), false)
+
+// O Storage ignora o contentType quando recebe um arquivo: vale o tipo do próprio arquivo.
+const semTipo = new File(['%PDF-1.4'], 'DANFE.pdf', { type: '' })
+conferir('PDF sem tipo sobe como application/pdf', comoPdf(semTipo).type, 'application/pdf')
+conferir('e com o mesmo conteúdo', await comoPdf(semTipo).text(), '%PDF-1.4')
 
 console.log(`${ok}/${tot} — fotos`)
 if (ok !== tot) process.exit(1)

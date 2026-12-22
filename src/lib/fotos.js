@@ -64,6 +64,10 @@ export function mensagemDoEnvioDaNota(erro) {
   return 'O arquivo da nota não subiu. Nada foi gravado; mande de novo.'
 }
 
+// O PDF pronto para subir, com o tipo certo. O Storage ignora o `contentType` do pedido quando recebe
+// um arquivo: vale o tipo do arquivo, e PDF sem tipo (Android) iria como "octet-stream", que a pasta recusa.
+export const comoPdf = (arquivo) => new Blob([arquivo], { type: 'application/pdf' })
+
 // O arquivo escolhido é PDF? Alguns seletores de arquivo do Android entregam o PDF sem tipo:
 // aí vale a extensão do nome.
 export function ehPdf(arquivo) {

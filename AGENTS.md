@@ -12,7 +12,7 @@ autorizada pelo dono em 02/11/2026:** o SheetJS (`xlsx`), só para ler e gerar p
 **Terceira exceção, autorizada pelo dono em 17/12/2026:** duas bibliotecas gratuitas e pequenas para a etiqueta QR do
 estoque, sempre carregadas sob demanda (`import()`), em versão fixa: o `qrcode-generator` 2.0.4 (MIT), só para desenhar o
 QR da etiqueta (`src/screens/etiquetas.jsx`, aberta por "Imprimir etiquetas"), e o `jsqr` 1.4.0 (Apache-2.0), só para ler o
-QR pela câmera quando o aparelho não tem `BarcodeDetector`. Nenhuma das duas fala com a rede nem tem dependência.
+QR pela câmera quando o aparelho não tem `BarcodeDetector` ou quando ele falha 5 vezes seguidas. Nenhuma das duas fala com a rede nem tem dependência.
 Perfis: Engenheiro (`src/pages/AppEngenheiro.jsx`), Cliente (`src/pages/AppCliente.jsx`, v1.1),
 Pendente (`src/pages/Pendente.jsx`). Decisões de produto: `PLANO-DO-PROJETO.md` e os dois PRDs.
 
@@ -32,7 +32,9 @@ Pendente (`src/pages/Pendente.jsx`). Decisões de produto: `PLANO-DO-PROJETO.md`
    e `src/screens/efetivoGeral.jsx` (`listarQuadroEfetivo`). Cada um é uma consulta agregada,
    nunca um laço na tela chamando obra por obra.
    Exceção de regra de negócio: a trava "mesmo funcionário presente em duas obras no mesmo dia"
-   e a lista "+ Trazer funcionário de outra obra" leem outras obras de propósito.
+   e a lista "+ Trazer funcionário de outra obra" leem outras obras de propósito. A etiqueta QR também:
+   `localizarEtiqueta` descobre de qual obra é a etiqueta lida, só entre as obras que a pessoa vê (RLS), e a tela
+   mostra só o nome da obra, com o botão de trocar.
 4. **O seletor de obra fica sempre visível** no topo da shell (`SeletorObra` em
    `src/components/index.jsx`). A obra escolhida vive em `src/lib/ObraContext.jsx` e fica
    guardada no aparelho (`localStorage`, chave `novaobra.obraId`).
@@ -204,7 +206,8 @@ O projeto `minhaobra` da mesma conta é de outro repositório (versão anterior 
   `subirPlanta`, já preparada no aparelho por `plantaImagem.js` (até 4000 px, PNG; JPEG 0,9 se passar de 9,5 MB).
   Por isso a pasta aceita PNG e até 10 MB (migration -27). Apagar o arquivo da planta é só do Engenheiro.
   **O PDF da nota de entrada é a outra exceção:** sobe por `subirNota` como veio, em `<obra_id>/nota-fiscal/<id>.pdf`
-  (até 10 MB; a pasta só aceita PDF nesse caminho, migration -33). Foto de nota passa por `uploadFoto` como as outras.
+  (até 10 MB, migration -33). A regra da pasta confere o NOME do arquivo (`.pdf` só nesse caminho), não o conteúdo; o tipo
+  quem põe é o `comoPdf`: o Storage ignora o `contentType` de um arquivo e usa o tipo dele, que no Android pode vir vazio. Foto de nota passa por `uploadFoto` como as outras.
 - **Gestão à Vista: a marcação é vetor no banco, nunca imagem; ponto sempre em pixels da IMAGEM.** Avançar de
   etapa cria linha nova com `substitui` (nunca `update etapa`): é o histórico da peça. `etapa` é texto, não
   ligação. Lote (caminhão) é atributo, não etapa. Detalhes em `src/lib/plantas.js` e `plantaGeometria.js`.
@@ -237,8 +240,13 @@ O projeto `minhaobra` da mesma conta é de outro repositório (versão anterior 
   à mão grava o material na lista e depois o pedido: se cair no meio, o material fica na lista e repetir reaproveita. Entrada com nota: sobe o arquivo (foto ou PDF), grava o material
   escrito à mão na lista e depois a nota com todas as linhas (linhas falharam → o `dados.js` desfaz o cabeçalho); se a nota falhar, a
   gaveta fica preenchida e salvar de novo reaproveita o arquivo que já subiu e o material que já entrou. Se a internet cair
-  também durante o desfazer, sobra uma nota sem linhas: não mexe no saldo e não aparece em tela nenhuma. O Gerente só
-  apaga a nota que ele criou e enquanto ela não tem linhas (migration -32): é o que o desfazer usa. No Planejamento,
+  também durante o desfazer, pode sobrar a nota sem linhas (não mexe no saldo nem aparece em tela) ou a nota inteira, se só
+  a resposta se perdeu. Por isso `lancarNota` procura antes uma nota da obra com a mesma foto (cada envio tem caminho único):
+  com linhas, não grava nada e a tela diz que já estava salva; sem linhas, apaga a vazia e grava de novo com o que está na
+  tela. Isso só vale com a gaveta aberta e o mesmo arquivo: escolher o arquivo de novo é outra nota. O Gerente só
+  apaga a nota que ele criou e enquanto ela não tem linhas (migration -32): é o que o desfazer e essa limpeza usam.
+  Apagar nota apaga a linha (as entradas vão junto) e depois o arquivo, que fica se outra nota da obra usa o mesmo: se cair
+  no meio, sobra um arquivo solto. No Planejamento,
   repetir o mesmo toque completa (mover para a mesma coluna, lançar o mesmo avanço); na importação
   "substituir", as novas entram antes de as antigas serem arquivadas: se cair no meio, arquive as antigas na EAP. "Trocar planilha" apaga as linhas da medição e grava as novas: se cair
   no meio, a medição fica sem linhas, e trocar de novo completa. Importar medição grava o cabeçalho e as linhas; se as

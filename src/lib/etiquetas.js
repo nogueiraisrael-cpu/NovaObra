@@ -58,10 +58,10 @@ FRASE_CAMERA.OverconstrainedError = FRASE_CAMERA.NotFoundError
 export const fraseDaCamera = (erro) => FRASE_CAMERA[erro?.name] ?? 'Não deu para abrir a câmera. Feche e tente de novo.'
 
 // A folha A4 leva 3 colunas × 7 linhas. Quebra a lista em folhas desse tamanho.
-export const ETIQUETAS_POR_FOLHA = 21
+const ETIQUETAS_POR_FOLHA = 21
 
-export function folhasDeEtiquetas(itens, porFolha = ETIQUETAS_POR_FOLHA) {
+export function folhasDeEtiquetas(itens) {
   const folhas = []
-  for (let i = 0; i < itens.length; i += porFolha) folhas.push(itens.slice(i, i + porFolha))
+  for (let i = 0; i < itens.length; i += ETIQUETAS_POR_FOLHA) folhas.push(itens.slice(i, i + ETIQUETAS_POR_FOLHA))
   return folhas
 }

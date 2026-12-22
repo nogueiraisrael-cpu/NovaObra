@@ -38,7 +38,7 @@ import {
 import { fraseDoErroInterno } from './erros.js'
 import { lerTudo } from './paginas.js'
 import { ordenarUsuarios } from './painelAdmin.js'
-import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, MODULO_NOTA, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from './fotos.js'
+import { PASTA_DE_FOTOS, VALIDADE_DO_ENDERECO, MODULO_PLANTAS, MODULO_NOTA, caminhoDaFoto, caminhoDaPlanta, caminhoEhDe, comoPdf, ehPdf, estaNoStorage, mensagemDoEnvio, mensagemDoEnvioDaNota } from './fotos.js'
 import {
   ETAPAS_SUGERIDAS, validarPlanta, camposDaPlanta, validarEtapa, camposDaEtapa, proximaOrdemDeEtapa, trocaDeOrdemEtapa,
   avancoDe, normalizarLote, mensagemDoEnvioDaPlanta, conferirMarcacao, limparRotulo, pedeQuantidade, validarMarcacao,
@@ -1301,7 +1301,7 @@ export const moverPedido = (pedidoId, novoStatus, extras = {}) => executar(async
   const [salvo] = await atualizar('pedidos_material', { id: pedidoId, obra_id: obraId, status: pedido.status }, campos)
   if (!salvo) return falha('Este pedido já tinha mudado de coluna (outro toque ou outro aparelho).')
   // Recebido de novo (depois de voltar a coluna): a nota antiga deu lugar à nova, ou a nenhuma.
-  if ('foto_nf' in campos && pedido.foto_nf !== campos.foto_nf) await apagarArquivos([pedido.foto_nf], obraId, 'nota-fiscal')
+  if ('foto_nf' in campos && pedido.foto_nf !== campos.foto_nf) await apagarArquivos([pedido.foto_nf], obraId, MODULO_NOTA)
   if (estoque) await aplicarNoEstoque(obraId, salvo, estoque)
   return ok(comMaterial(salvo, [material]))
 })
@@ -1417,14 +1417,15 @@ export const subirNota = (arquivo) => executar(async () => {
   // No banco dos testes as obras não têm id de verdade (uuid) e nada sobe.
   const caminho = authReal() ? caminhoDaFoto(obraId, MODULO_NOTA, id, 'pdf') : `${obraId}/${MODULO_NOTA}/${id}.pdf`
   if (!authReal()) return ok({ caminho })
-  const { error } = await supabase.storage.from(PASTA_DE_FOTOS).upload(caminho, arquivo, { contentType: 'application/pdf', upsert: false })
+  const { error } = await supabase.storage.from(PASTA_DE_FOTOS).upload(caminho, comoPdf(arquivo), { contentType: 'application/pdf', upsert: false })
   if (error) return falha(mensagemDoEnvioDaNota(error))
   return ok({ caminho })
 })
 
 // Grava o cabeçalho e depois TODAS as linhas num pedido só (um INSERT: tudo ou nada). Se as linhas
 // falharem, o cabeçalho é desfeito: a nota nunca fica sem as entradas. O mesmo material em duas
-// linhas vira uma só.
+// linhas vira uma só. Cada envio de arquivo tem um caminho único, então nota com a mesma foto é a
+// mesma nota salva de novo: se ela já está inteira, nada é gravado e volta `ja_estava_salva`.
 export const lancarNota = (dados) => executar(async () => {
   if (!posso('estoque.entrada_nota')) return falha('Seu perfil não lança entrada com nota.')
   const obraId = obraAtual()
@@ -1432,6 +1433,8 @@ export const lancarNota = (dados) => executar(async () => {
   if (erro) return falha(erro)
   // O arquivo tem de ser desta obra: o banco também confere, mas a frase aqui é a que a pessoa entende.
   if (!caminhoEhDe(dados.foto, obraId, MODULO_NOTA)) return falha('A foto da nota não é desta obra. Tire de novo.')
+  const salva = await notaJaSalva(obraId, dados.foto)
+  if (salva) return ok({ ...salva, ja_estava_salva: true })
   // Material escrito à mão entra na lista ANTES da nota (como no pedido): se a nota falhar depois,
   // o material fica na lista e salvar de novo o reaproveita.
   const escritas = []
@@ -1464,6 +1467,17 @@ export const lancarNota = (dados) => executar(async () => {
   return ok(nota)
 })
 
+// A internet pode cair DEPOIS de o banco gravar: a tela recebe erro, mas a nota está lá. Devolve a
+// nota desta foto que já tem linhas. Cabeçalho sem linhas (o desfazer também falhou) é apagado, para a
+// nota entrar de novo com o que está na tela: o Gerente não edita nota, mas apaga a vazia que lançou.
+async function notaJaSalva(obraId, foto) {
+  for (const nota of await ler('notas_entrada', { obra_id: obraId, foto })) {
+    if (await existe('movimentos_estoque', { obra_id: obraId, nota_id: nota.id })) return nota
+    await apagarDeVerdade('notas_entrada', { id: nota.id, obra_id: obraId })
+  }
+  return null
+}
+
 // Apaga a nota e, com ela, as entradas (cascade). Se o material já saiu da obra o banco recusa
 // (saldo negativo) e a frase diz qual material.
 export const apagarNota = (notaId) => executar(async () => {
@@ -1472,6 +1486,8 @@ export const apagarNota = (notaId) => executar(async () => {
   const filtro = { id: notaId, obra_id: obraId }
   const nota = await um('notas_entrada', filtro)
   if (!nota) return falha('Nota não encontrada nesta obra.')
+  // Outra nota com o mesmo arquivo ainda precisa dele.
+  const arquivoEmUso = (await ler('notas_entrada', { obra_id: obraId, foto: nota.foto })).some((n) => n.id !== nota.id)
   try {
     await apagarDeVerdade('notas_entrada', filtro)
   } catch (e) {
@@ -1480,7 +1496,7 @@ export const apagarNota = (notaId) => executar(async () => {
     if (!nome) throw e
     return falha(`O estoque de ${nome} ficaria negativo: esse material já saiu da obra.`)
   }
-  await apagarArquivos([nota.foto], obraId, MODULO_NOTA)
+  if (!arquivoEmUso) await apagarArquivos([nota.foto], obraId, MODULO_NOTA)
   return ok(true)
 })
 
@@ -1521,7 +1537,7 @@ export const apagarPedido = (pedidoId) => executar(async () => {
   if (!pedido) return falha('Pedido não encontrado nesta obra.')
   if (!podeExcluirPedido(pedido)) return falha('Só dá para excluir pedido em Solicitar. Para desfazer, volte ele de coluna.')
   await apagarDeVerdade('pedidos_material', filtro)
-  await apagarArquivos([pedido.foto_nf], filtro.obra_id, 'nota-fiscal')
+  await apagarArquivos([pedido.foto_nf], filtro.obra_id, MODULO_NOTA)
   return ok(true)
 })
 
@@ -1909,7 +1925,8 @@ async function comEndereco(linhas, campo, destino) {
 // sobra só um arquivo solto (ocupa espaço, não aparece): não desfaz a gravação que já deu certo.
 async function apagarArquivos(caminhos, obraId, modulo) {
   const doStorage = caminhos.filter((c) => caminhoEhDe(c, obraId, modulo))
-  if (!doStorage.length || !authReal()) return
+  if (!doStorage.length) return
+  if (!authReal()) return banco.apagarArquivos(doStorage)
   const { error } = await supabase.storage.from(PASTA_DE_FOTOS).remove(doStorage)
   if (error) console.error('[dados] arquivo de foto não apagado', error)
 }

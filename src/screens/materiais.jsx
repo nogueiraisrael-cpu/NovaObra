@@ -13,6 +13,7 @@ import {
 import { ajustarLinha, contarCriticos, efeitoNoEstoque, lerMinimo } from '../lib/estoque.js'
 import { PRIORIDADES_PEDIDO, CATEGORIAS_MATERIAL, STATUS_PEDIDO } from '../lib/listas.js'
 import { hojeISO, formatarData } from '../lib/datas.js'
+import { MODULO_NOTA } from '../lib/fotos.js'
 import { Carregando, ErroCampo, ErroCarga, Gaveta, Icon, Pill, Stats, Vazio, useToast } from '../components/index.jsx'
 import { VistaEstoque, FormBaixa, HistoricoInsumo } from './estoque.jsx'
 import { FolhaEtiquetas } from './etiquetas.jsx'
@@ -173,7 +174,7 @@ function FormMover({ pedido, novo, frentes, hoje, fechar, confirmar }) {
     setEnviandoNF(true)
     setErroFoto(null)
     setForm((atual) => ({ ...atual, foto_nf: '' }))
-    const { data, erro: falhou } = await uploadFoto(arquivo, 'nota-fiscal')
+    const { data, erro: falhou } = await uploadFoto(arquivo, MODULO_NOTA)
     if (vez !== vezDaNF.current) return
     setEnviandoNF(false)
     if (falhou) {
@@ -491,10 +492,10 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   }
 
   // A nota já foi gravada pela própria gaveta (ela mostra o erro e fica aberta se falhar).
-  function notaSalva() {
+  function notaSalva(nota) {
     setNotaOcupada(false)
     setGaveta((g) => (g?.tipo === 'nota' ? null : g))
-    toast('Entrada com nota salva')
+    toast(nota.ja_estava_salva ? 'Esta nota já tinha sido salva. Confira no histórico do material.' : 'Entrada com nota salva')
     atualizarQuieto()
   }
 
@@ -537,8 +538,8 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   // Obra criada ou liberada depois que o app abriu não está na lista: busca as obras e já entra nela.
   function trocarParaEtiqueta(novaObraId) {
     mandarEtiqueta({ texto: gaveta.insumoId, obraId: novaObraId })
-    if (obras.some((o) => o.id === novaObraId)) trocarObra(novaObraId)
-    else recarregarObras(novaObraId)
+    if (obras.some((o) => o.id === novaObraId)) return trocarObra(novaObraId)
+    return recarregarObras(novaObraId)
   }
 
   function avancar(p, novo) {

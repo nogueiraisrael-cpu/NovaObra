@@ -82,8 +82,12 @@ export function criarBancoMemoria(hoje) {
     db.movimentos_estoque = db.movimentos_estoque.filter((m) => !ids.has(m.nota_id))
   }
 
+  const arquivosApagados = []
   return {
     perfis: db.profiles,
+    // O Storage não existe nos testes: aqui só se anota o que a camada de dados mandou apagar.
+    arquivosApagados,
+    async apagarArquivos(caminhos) { arquivosApagados.push(...caminhos) },
     colunasUsadas: () => [...colunas].sort(),
 
     async ler(tabela, filtros = {}) {
