@@ -1,5 +1,5 @@
 // Etiqueta QR: o link que vai no QR, a leitura dele e para onde a leitura leva.
-import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta, folhasDeEtiquetas, enderecoSemEtiqueta, fraseDaCamera, etiquetaPendenteDaObra } from '../src/lib/etiquetas.js'
+import { linkDaEtiqueta, lerEtiqueta, destinoDaEtiqueta, folhasDeEtiquetas, enderecoSemEtiqueta, fraseDaCamera, etiquetaPendenteDaObra, etiquetaDoEndereco } from '../src/lib/etiquetas.js'
 
 let ok = 0
 let tot = 0
@@ -30,6 +30,8 @@ conferir('desta obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: null }), {
 conferir('de outra obra que vejo', destinoDaEtiqueta(U2, { ...base, obraDoInsumo: { id: 'o2', nome: 'Serra' } }), { tipo: 'outra_obra', obra: { id: 'o2', nome: 'Serra' } })
 conferir('que não vejo', destinoDaEtiqueta(U3, { ...base, obraDoInsumo: null }), { tipo: 'desconhecida' })
 conferir('insumo da obra atual vence o aviso de outra obra', destinoDaEtiqueta(U1, { ...base, obraDoInsumo: { id: 'o1', nome: 'UBS' } }), { tipo: 'baixa' })
+// A lista carregada pode estar velha (material novo lançado em outro aparelho): é desta obra, não de outra.
+conferir('desta obra, mas fora da lista carregada', destinoDaEtiqueta(U2, { ...base, obraDoInsumo: { id: 'o1', nome: 'UBS' } }), { tipo: 'recarregar' })
 
 const n = (k) => Array.from({ length: k }, (_, i) => i)
 conferir('0 etiquetas: nenhuma folha', folhasDeEtiquetas([]), [])
@@ -52,15 +54,24 @@ conferir('sem câmera', temTexto(fraseDaCamera({ name: 'NotFoundError' }), 'Não
 conferir('câmera traseira inexistente = sem câmera', fraseDaCamera({ name: 'OverconstrainedError' }), fraseDaCamera({ name: 'NotFoundError' }))
 conferir('câmera ocupada', temTexto(fraseDaCamera({ name: 'NotReadableError' }), 'outro app'), true)
 conferir('navegador sem suporte', temTexto(fraseDaCamera({ name: 'SemSuporte' }), 'https'), true)
+conferir('leitor que não baixou fala da internet', temTexto(fraseDaCamera({ name: 'LeitorNaoBaixou' }), 'internet'), true)
+conferir('leitor que não baixou não culpa a câmera', temTexto(fraseDaCamera({ name: 'LeitorNaoBaixou' }), 'câmera'), false)
 conferir('erro qualquer tem frase', temTexto(fraseDaCamera(new Error('x')), 'câmera'), true)
 conferir('sem erro nenhum tem frase', temTexto(fraseDaCamera(null), 'câmera'), true)
 
 // Etiqueta à espera de abrir (link do app, ou "Trocar para" que remonta a tela): só vale na obra
 // para onde ela foi mandada.
-conferir('pendente desta obra', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o1' }, 'o1'), U1)
-conferir('pendente de outra obra não abre', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o2' }, 'o1'), null)
+conferir('pendente desta obra', etiquetaPendenteDaObra({ texto: U1, obraId: 'o1' }, 'o1'), U1)
+conferir('pendente de outra obra não abre', etiquetaPendenteDaObra({ texto: U1, obraId: 'o2' }, 'o1'), null)
 conferir('nada pendente', etiquetaPendenteDaObra(undefined, 'o1'), null)
-conferir('sem obra aberta', etiquetaPendenteDaObra({ insumoId: U1, obraId: 'o1' }, null), null)
+conferir('sem obra aberta', etiquetaPendenteDaObra({ texto: U1, obraId: 'o1' }, null), null)
+conferir('pendente vazia ainda é uma etiqueta (não reconhecida)', etiquetaPendenteDaObra({ texto: '', obraId: 'o1' }, 'o1'), '')
+
+// O que veio no endereço, válido ou não: o estragado também sai do endereço e ganha a frase.
+conferir('endereço com etiqueta', etiquetaDoEndereco(`?a=1&etiqueta=${U1}`), U1)
+conferir('endereço com etiqueta estragada', etiquetaDoEndereco('?etiqueta=abc'), 'abc')
+conferir('endereço com etiqueta vazia', etiquetaDoEndereco('?etiqueta='), '')
+conferir('endereço sem etiqueta', etiquetaDoEndereco('?a=1'), null)
 
 console.log(`${ok}/${tot} — etiquetas`)
 process.exit(ok === tot ? 0 : 1)

@@ -6,7 +6,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { fraseDaCamera } from '../lib/etiquetas.js'
 
-// O leitor do navegador, se ele souber ler QR; senão o jsqr num canvas (encolhido: mais rápido).
+// Há aparelho que diz ler QR e falha em todo quadro: depois de tantas falhas seguidas, vai de jsqr.
+const FALHAS_ATE_TROCAR = 5
+
+// O leitor do navegador, se ele souber ler QR; senão o jsqr.
 async function criarLeitor(video) {
   if ('BarcodeDetector' in window) {
     try {
@@ -17,7 +20,12 @@ async function criarLeitor(video) {
       }
     } catch (_) { /* cai no jsqr */ }
   }
-  const { default: jsQR } = await import('jsqr')
+  return leitorJsqr(video)
+}
+
+// Lê num canvas encolhido (mais rápido).
+async function leitorJsqr(video) {
+  const { default: jsQR } = await import('jsqr').catch(() => { throw Object.assign(new Error('jsqr'), { name: 'LeitorNaoBaixou' }) })
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   return async () => {
@@ -31,7 +39,8 @@ async function criarLeitor(video) {
   }
 }
 
-export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista }) {
+// `temSaldo`: há material com saldo para escolher na lista (igual ao botão Baixa de estoque).
+export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista, temSaldo }) {
   const video = useRef(null)
   const [erro, setErro] = useState(null)
 
@@ -44,6 +53,10 @@ export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista }) {
       fluxo?.getTracks().forEach((t) => t.stop())
       fluxo = null
     }
+    const falhou = (e) => {
+      desligar()
+      if (vivo) setErro(fraseDaCamera(e))
+    }
 
     async function abrir() {
       if (!navigator.mediaDevices?.getUserMedia) { setErro(fraseDaCamera({ name: 'SemSuporte' })); return }
@@ -52,21 +65,31 @@ export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista }) {
         // Fechou a tela enquanto o navegador pedia a permissão: desliga na hora.
         if (!vivo) { f.getTracks().forEach((t) => t.stop()); return }
         fluxo = f
-        video.current.srcObject = f
-        await video.current.play()
-        const ler = await criarLeitor(video.current)
+        const v = video.current
+        v.srcObject = f
+        await v.play()
+        let ler = await criarLeitor(v)
+        let falhas = 0
         const passo = async () => {
           if (!vivo || !fluxo) return
           let texto = null
-          try { texto = await ler() } catch (_) { /* quadro ruim: tenta o próximo */ }
+          try {
+            texto = await ler()
+            falhas = 0
+          } catch (_) {
+            // Quadro ruim: tenta o próximo.
+            falhas++
+            if (falhas === FALHAS_ATE_TROCAR) {
+              try { ler = await leitorJsqr(v) } catch (e) { falhou(e); return }
+            }
+          }
           if (!vivo || !fluxo) return
           if (texto) { desligar(); aoLer(texto); return }
           timer = setTimeout(passo, 200)
         }
         passo()
       } catch (e) {
-        desligar()
-        if (vivo) setErro(fraseDaCamera(e))
+        falhou(e)
       }
     }
 
@@ -83,7 +106,7 @@ export function LeitorEtiqueta({ aoLer, fechar, escolherNaLista }) {
           <div className="banner warn" style={{ marginTop: 12 }}>
             {erro}
             <div className="sheet-actions" style={{ marginTop: 10, gridTemplateColumns: '1fr' }}>
-              <button className="btn btn-primary" onClick={escolherNaLista}>Escolher na lista</button>
+              <button className="btn btn-primary" disabled={!temSaldo} onClick={escolherNaLista}>Escolher na lista</button>
             </div>
           </div>
         )

@@ -28,7 +28,7 @@ export default function Obra({ goto, params }) {
     case 'Comentários': corpo = <Comentarios />; break
     case 'Gestão à Vista': corpo = <GestaoVista />; break
     case 'Medições': corpo = <Medicoes />; break
-    // `etiqueta`: { insumoId, obraId } à espera de abrir a baixa (link do QR, ou depois de trocar de obra).
+    // `etiqueta`: { texto, obraId } à espera de abrir a baixa (link do QR, ou depois de trocar de obra).
     case 'Materiais': corpo = <Materiais etiqueta={params.etiqueta} mandarEtiqueta={(etiqueta) => goto('obra', { aba: 'Materiais', etiqueta })} />; break
     case 'Planejamento': corpo = <Planejamento />; break
     default: corpo = obra.situacao === 'Concluída'

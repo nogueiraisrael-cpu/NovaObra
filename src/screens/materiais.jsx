@@ -359,8 +359,9 @@ function Cartao({ p, hoje, pausa, avancar, abrir }) {
   )
 }
 
-// `etiqueta`: { insumoId, obraId } à espera de abrir (link do QR, ou "Trocar para" de outra obra);
-// `mandarEtiqueta` guarda outra (ou nenhuma) no endereço da tela, que sobrevive à troca de obra.
+// `etiqueta`: { texto, obraId } à espera de abrir (link do QR, ou "Trocar para" de outra obra);
+// `mandarEtiqueta` guarda outra (ou nenhuma) nos parâmetros da rota, que moram na shell (só na
+// memória) e sobrevivem à troca de obra.
 export default function Materiais({ etiqueta, mandarEtiqueta }) {
   const toast = useToast()
   const quadro = useDados(listarQuadroMateriais)
@@ -369,10 +370,10 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   const [catalogoNovo, setCatalogoNovo] = useState(null) // depois de um material escrito à mão entrar na lista
   // {tipo:'novo'} | {tipo:'mover', pedido, novo} | {tipo:'detalhes', pedido} | {tipo:'baixa', insumoId?} | {tipo:'insumo', id}
   // | {tipo:'etiquetas'} | {tipo:'nota'} | {tipo:'ler'} | {tipo:'etiqueta', estado, insumoId}
-  const { obra, obraId, trocarObra } = useObra()
+  const { obra, obraId, obras, trocarObra, recarregarObras } = useObra()
   const pendente = etiquetaPendenteDaObra(etiqueta, obraId)
   const [gaveta, setGaveta] = useState(null)
-  const [vista, setVista] = useState(pendente ? 'Estoque' : 'Pedidos')
+  const [vista, setVista] = useState(pendente !== null ? 'Estoque' : 'Pedidos')
   const [verEntregues, setVerEntregues] = useState(false)
   // Ao mover, o cartão sai da coluna na hora e o de baixo sobe para o mesmo lugar: sem esta
   // pausa, o segundo toque de um toque duplo avançaria o pedido de baixo.
@@ -381,11 +382,11 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   const [notaOcupada, setNotaOcupada] = useState(false)
   const hoje = hojeISO()
 
-  // Etiqueta à espera: abre assim que o estoque chega, uma vez só (sai do endereço na hora).
+  // Etiqueta à espera: abre assim que o estoque chega, uma vez só (sai da rota na hora).
   useEffect(() => {
     if (!quadro.data || !etiqueta) return
     mandarEtiqueta(undefined)
-    if (pendente) abrirEtiqueta(pendente, quadro.data.estoque)
+    if (pendente !== null) abrirEtiqueta(pendente, quadro.data.estoque)
   }, [quadro.data])
 
   // "Tentar de novo" da tela de erro: busca tudo de novo.
@@ -397,13 +398,14 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   }
 
   // Busca de novo sem sair da tela: depois de uma gravação recusada, e depois de um pedido
-  // que mexeu no estoque. Se nem isso der (internet caiu), fica como está.
+  // que mexeu no estoque. Se nem isso der (internet caiu), fica como está. Devolve { data, erro }.
   async function atualizarQuieto() {
-    const { data } = await listarQuadroMateriais()
-    if (!data) return
+    const { data, erro } = await listarQuadroMateriais()
+    if (!data) return { data, erro }
     setPedidos(data.pedidos)
     setEstoque(data.estoque)
     setCatalogoNovo(data.catalogo)
+    return { data, erro }
   }
 
   if (quadro.carregando) return <Carregando />
@@ -411,6 +413,7 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
 
   const lista = pedidos ?? quadro.data.pedidos
   const insumos = estoque ?? quadro.data.estoque
+  const temSaldo = insumos.some((l) => l.saldo > 0)
   const catalogo = catalogoNovo ?? quadro.data.catalogo
   const { frentes } = quadro.data
   const mudarLista = (fn) => setPedidos((atual) => fn(atual ?? quadro.data.pedidos))
@@ -512,23 +515,30 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   }
 
   // Etiqueta lida (texto do QR, ou o id do link): a lib decide entre a baixa aqui, o aviso de
-  // outra obra e "não reconhecida". Só procura fora desta obra se o material não é daqui.
+  // outra obra e "não reconhecida". Só vai ao banco se o material não está na lista carregada; se
+  // ele é desta obra (a lista estava velha), busca o estoque de novo e abre a baixa.
   async function abrirEtiqueta(texto, lista) {
     const id = lerEtiqueta(texto)
     if (!id) return setGaveta({ tipo: 'etiqueta', estado: { tipo: 'desconhecida' } })
     if (destinoDaEtiqueta(id, { insumosDaObra: lista, obraDoInsumo: null }).tipo === 'baixa') return setGaveta({ tipo: 'baixa', insumoId: id })
     setGaveta({ tipo: 'etiqueta', estado: { procurando: true }, insumoId: id })
     const { data, erro } = await localizarEtiqueta(id)
-    const estado = erro ? { erro } : destinoDaEtiqueta(id, { insumosDaObra: lista, obraDoInsumo: data.obra })
+    let estado = erro ? { erro } : destinoDaEtiqueta(id, { obraAtualId: obraId, insumosDaObra: lista, obraDoInsumo: data.obra })
+    if (estado.tipo === 'recarregar') {
+      const novo = await atualizarQuieto()
+      estado = novo.erro ? { erro: novo.erro } : destinoDaEtiqueta(id, { insumosDaObra: novo.data.estoque, obraDoInsumo: null })
+    }
+    const seguinte = estado.tipo === 'baixa' ? { tipo: 'baixa', insumoId: id } : { tipo: 'etiqueta', estado, insumoId: id }
     // Fechou enquanto procurava: não reabre.
-    setGaveta((g) => (g?.tipo === 'etiqueta' && g.insumoId === id && g.estado.procurando ? { ...g, estado } : g))
+    setGaveta((g) => (g?.tipo === 'etiqueta' && g.insumoId === id && g.estado.procurando ? seguinte : g))
   }
 
-  // A tela inteira remonta na outra obra; a etiqueta vai junto no endereço e abre a baixa lá.
+  // A tela inteira remonta na outra obra; a etiqueta vai antes, na rota, e abre a baixa lá.
+  // Obra criada ou liberada depois que o app abriu não está na lista: busca as obras e já entra nela.
   function trocarParaEtiqueta(novaObraId) {
-    const insumoId = gaveta.insumoId
-    trocarObra(novaObraId)
-    mandarEtiqueta({ insumoId, obraId: novaObraId })
+    mandarEtiqueta({ texto: gaveta.insumoId, obraId: novaObraId })
+    if (obras.some((o) => o.id === novaObraId)) trocarObra(novaObraId)
+    else recarregarObras(novaObraId)
   }
 
   function avancar(p, novo) {
@@ -565,7 +575,7 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
         {gaveta?.tipo === 'baixa' && <FormBaixa linhas={insumos} frentes={frentes} hoje={hoje} fechar={() => setGaveta(null)} salvar={darBaixa} insumoInicial={gaveta.insumoId} />}
       </Gaveta>
       <Gaveta aberta={gaveta?.tipo === 'ler'} fechar={() => setGaveta(null)} rotulo="Ler etiqueta">
-        {gaveta?.tipo === 'ler' && <LeitorEtiqueta aoLer={(texto) => abrirEtiqueta(texto, insumos)} fechar={() => setGaveta(null)} escolherNaLista={() => setGaveta({ tipo: 'baixa' })} />}
+        {gaveta?.tipo === 'ler' && <LeitorEtiqueta aoLer={(texto) => abrirEtiqueta(texto, insumos)} fechar={() => setGaveta(null)} escolherNaLista={() => setGaveta({ tipo: 'baixa' })} temSaldo={temSaldo} />}
       </Gaveta>
       <Gaveta aberta={gaveta?.tipo === 'etiqueta'} fechar={() => setGaveta(null)} rotulo="Etiqueta lida">
         {gaveta?.tipo === 'etiqueta' && <ResultadoEtiqueta estado={gaveta.estado} trocarObra={trocarParaEtiqueta}
@@ -584,7 +594,7 @@ export default function Materiais({ etiqueta, mandarEtiqueta }) {
   const n = contadores(lista, hoje)
   const criticos = contarCriticos(insumos)
   const visiveis = STATUS_PEDIDO.filter((s) => s !== 'Entregue' || verEntregues)
-  const baixa = <button className="link" disabled={!insumos.some((l) => l.saldo > 0)} onClick={() => setGaveta({ tipo: 'baixa' })}>Baixa de estoque</button>
+  const baixa = <button className="link" disabled={!temSaldo} onClick={() => setGaveta({ tipo: 'baixa' })}>Baixa de estoque</button>
 
   return (
     <>

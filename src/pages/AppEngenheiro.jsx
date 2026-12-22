@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useObra } from '../lib/ObraContext.jsx'
 import { posso, possoAbrir, textosDasObras } from '../lib/dados.js'
 import { NOME_PERFIL } from '../lib/listas.js'
-import { enderecoSemEtiqueta, lerEtiqueta } from '../lib/etiquetas.js'
+import { enderecoSemEtiqueta, etiquetaDoEndereco } from '../lib/etiquetas.js'
 import { Icon, MenuConta, SeletorObra, Vazio } from '../components/index.jsx'
 import Obras from '../screens/obras.jsx'
 import Obra from '../screens/obra.jsx'
@@ -33,14 +33,14 @@ export default function AppEngenheiro({ perfil, aoSair }) {
   // carregadas, vai para o Estoque da obra aberta, que decide igual ao leitor do app.
   // Voltou numa obra guardada → abre direto nela. Primeira vez → o comparativo.
   const [route, setRoute] = useState(() => {
-    const insumoId = lerEtiqueta(window.location.search)
-    if (insumoId && obraId && posso('estoque.baixa_manual')) return { screen: 'obra', params: { aba: 'Materiais', etiqueta: { insumoId, obraId } } }
+    const texto = etiquetaDoEndereco(window.location.search)
+    if (texto !== null && obraId && posso('estoque.baixa_manual')) return { screen: 'obra', params: { aba: 'Materiais', etiqueta: { texto, obraId } } }
     return { screen: restaurada && obraId ? 'obra' : 'obras', params: {} }
   })
   const goto = (screen, params = {}) => { setRoute({ screen, params }); window.scrollTo(0, 0) }
-  // O id lido sai do endereço (F5 não repete a baixa); ele nunca vai para o aparelho.
+  // O que veio no link, válido ou não, sai do endereço (F5 não repete) e nunca é guardado no aparelho.
   useEffect(() => {
-    if (lerEtiqueta(window.location.search)) window.history.replaceState(window.history.state, '', enderecoSemEtiqueta(window.location.href))
+    if (etiquetaDoEndereco(window.location.search) !== null) window.history.replaceState(window.history.state, '', enderecoSemEtiqueta(window.location.href))
   }, [])
 
   // Trocar de obra: a camada de dados já aponta para a nova, os parâmetros da
