@@ -203,6 +203,8 @@ O projeto `minhaobra` da mesma conta é de outro repositório (versão anterior 
   **não passa por `uploadFoto`/`encolherFoto`** (1200 px vira borrão e ninguém acha a sapata): sobe por
   `subirPlanta`, já preparada no aparelho por `plantaImagem.js` (até 4000 px, PNG; JPEG 0,9 se passar de 9,5 MB).
   Por isso a pasta aceita PNG e até 10 MB (migration -27). Apagar o arquivo da planta é só do Engenheiro.
+  **O PDF da nota de entrada é a outra exceção:** sobe por `subirNota` como veio, em `<obra_id>/nota-fiscal/<id>.pdf`
+  (até 10 MB; a pasta só aceita PDF nesse caminho, migration -33). Foto de nota passa por `uploadFoto` como as outras.
 - **Gestão à Vista: a marcação é vetor no banco, nunca imagem; ponto sempre em pixels da IMAGEM.** Avançar de
   etapa cria linha nova com `substitui` (nunca `update etapa`): é o histórico da peça. `etapa` é texto, não
   ligação. Lote (caminhão) é atributo, não etapa. Detalhes em `src/lib/plantas.js` e `plantaGeometria.js`.
@@ -234,7 +236,9 @@ O projeto `minhaobra` da mesma conta é de outro repositório (versão anterior 
   a coluna e depois a movimentação de estoque: voltar a coluna e avançar de novo completa. Pedido com material escrito
   à mão grava o material na lista e depois o pedido: se cair no meio, o material fica na lista e repetir reaproveita. Entrada com nota: sobe o arquivo (foto ou PDF), grava o material
   escrito à mão na lista e depois a nota com todas as linhas (linhas falharam → o `dados.js` desfaz o cabeçalho); se a nota falhar, a
-  gaveta fica preenchida e salvar de novo reaproveita o arquivo que já subiu e o material que já entrou. No Planejamento,
+  gaveta fica preenchida e salvar de novo reaproveita o arquivo que já subiu e o material que já entrou. Se a internet cair
+  também durante o desfazer, sobra uma nota sem linhas: não mexe no saldo e não aparece em tela nenhuma. O Gerente só
+  apaga a nota que ele criou e enquanto ela não tem linhas (migration -32): é o que o desfazer usa. No Planejamento,
   repetir o mesmo toque completa (mover para a mesma coluna, lançar o mesmo avanço); na importação
   "substituir", as novas entram antes de as antigas serem arquivadas: se cair no meio, arquive as antigas na EAP. "Trocar planilha" apaga as linhas da medição e grava as novas: se cair
   no meio, a medição fica sem linhas, e trocar de novo completa. Importar medição grava o cabeçalho e as linhas; se as
